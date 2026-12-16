@@ -1,2 +1,2 @@
 ﻿/** Ù†Ø³Ø®Ù‡ ÙØ¹Ù„ÛŒ Ø¨Ø±Ù†Ø§Ù…Ù‡ â€” Ø¨Ø§ `package.json` Ùˆ `CHANGELOG.md` Ù‡Ù…Ø§Ù‡Ù†Ú¯ Ù†Ú¯Ù‡ Ø¯Ø§Ø´ØªÙ‡ Ù…ÛŒâ€ŒØ´ÙˆØ¯. */
-export const APP_VERSION = "1.0.0";
+export const APP_VERSION = "1.0.1";

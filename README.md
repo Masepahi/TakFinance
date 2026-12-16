@@ -341,7 +341,11 @@ TakFinance/
 
 4. در پنل Supabase → **Authentication → URL Configuration**:
    - **Site URL**: آدرس دامنه Vercel شما (مثلاً `https://tak-yard.vercel.app`)
-   - **Redirect URLs**: همان دامنه + `http://localhost:3000` برای توسعه
+   - **Redirect URLs**: این آدرس‌ها را اضافه کنید:
+     - `https://<your-domain>/reset-password` (برای بازیابی رمز عبور در نسخه منتشرشده)
+     - `https://<your-domain>/**` (اختیاری برای مسیرهای دیگر)
+     - `http://localhost:3000/reset-password` (برای توسعه محلی)
+   - فرم «رمز عبور را فراموش کرده‌اید؟» در `/login` → `/forgot-password` → ایمیل حاوی لینک `/reset-password` است؛ پس از ورود به این صفحه رمز جدید تنظیم می‌شود.
 5. بعد از Deploy، ورود با حساب مدیر را تست کنید و صفحه `/health` را ببینید.
 6. **بازگشت (Rollback):** در Vercel → Deployments → استقرار قبلی سالم → **Promote to Production**؛ برای تغییرات دیتابیس، مهاجرت‌ها فقط اضافه‌ای باشند (هرگز `db reset` روی پروژه هاست اجرا نکنید) و پیش از تغییرات مهم پشتیبان JSON بگیرید.
 7. بعد از هر تغییر `.env` یا متغیرهای `NEXT_PUBLIC_*` باید Deploy جدید انجام شود (این متغیرها در زمان Build در برنامه قرار می‌گیرند).

@@ -89,9 +89,11 @@ describe("نقش‌های کاربری — مدل دو نقشی", () => {
 });
 
 describe("قواعد مسیرهای عمومی و محافظت‌شده", () => {
-  it("فقط ورود و تأیید هویت عمومی‌اند", () => {
+  it("ورود، تأیید هویت و مسیرهای بازیابی رمز عمومی‌اند", () => {
     expect(isPublicPath("/login")).toBe(true);
     expect(isPublicPath("/auth/callback")).toBe(true);
+    expect(isPublicPath("/forgot-password")).toBe(true);
+    expect(isPublicPath("/reset-password")).toBe(true);
     expect(isPublicPath("/health")).toBe(false);
   });
 

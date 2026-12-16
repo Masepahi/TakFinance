@@ -8,6 +8,12 @@ export interface SignInState {
   error?: string;
 }
 
+export interface PasswordResetRequestState {
+  error?: string;
+  success?: boolean;
+  message?: string;
+}
+
 export interface UserActionState {
   error?: string;
 }

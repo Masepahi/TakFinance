@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { Loader2, LogIn } from "lucide-react";
 import { signInAction } from "@/lib/auth/actions";
@@ -53,6 +54,11 @@ export function LoginForm() {
             required
             className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
           />
+          <div className="mt-1.5 text-end">
+            <Link href="/forgot-password" className="text-xs font-medium text-primary hover:underline">
+              رمز عبور را فراموش کرده‌اید؟
+            </Link>
+          </div>
         </div>
 
         {state.error ? (
