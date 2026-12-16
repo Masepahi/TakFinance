@@ -103,12 +103,11 @@ describe("نقشه راه پروژه", () => {
     ]);
   });
 
-  it("دقیقاً دو مرحله انجام‌شده (M0 و M1) و یک مرحله بعدی داریم", () => {
-    expect(roadmap.filter((m) => m.status === "done")).toHaveLength(2);
+  it("مراحل M0 تا M7 انجام شده و M8 مرحله بعدی است", () => {
+    expect(roadmap.filter((m) => m.status === "done")).toHaveLength(8);
     expect(roadmap.filter((m) => m.status === "next")).toHaveLength(1);
-    expect(roadmap[0].status).toBe("done");
-    expect(roadmap[1].status).toBe("done");
-    expect(roadmap[2].status).toBe("next");
+    expect(roadmap[7].status).toBe("done");
+    expect(roadmap[8].status).toBe("next");
   });
 
   it("برچسب هر وضعیت فارسی است", () => {
@@ -192,13 +191,9 @@ describe("ناوبری — محدودسازی بر اساس نقش", () => {
 });
 
 describe("وضعیت پیاده‌سازی", () => {
-  it("در پایان M1 صفحه‌های کاربران، تنظیمات و سلامت سیستم آماده‌اند", () => {
+  it("در پایان M7 همه ماژول‌های اصلی و سیستمی آماده‌اند", () => {
     const ready = allNavItems.filter((item) => item.status === "ready");
-    expect(ready.map((item) => item.href)).toEqual([
-      "/users",
-      "/settings",
-      "/health",
-    ]);
+    expect(ready).toHaveLength(allNavItems.length);
   });
 
   it("صفحه‌های آماده واقعی هستند، نه جای‌نگهدار", () => {

@@ -1,247 +1,138 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { connection } from "next/server";
-import {
-  ArrowLeft,
-  CircleCheck,
-  Database,
-  Info,
-  Loader2,
-  TriangleAlert,
-} from "lucide-react";
+import Link from "next/link";
+import { io } from "next/cache";
+import { ArrowLeft, CircleCheck, Database, Info, Loader2, TriangleAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
-import { canRoleAccessHref } from "@/lib/navigation";
-import { homePathForRole } from "@/lib/auth/roles";
+import { SalesTrendChart } from "@/components/charts/charts";
 import { getCurrentUser } from "@/lib/auth/session";
-import { formatJalali } from "@/lib/date/jalali";
+import { loadSalesReport } from "@/lib/data/reports";
+import { shiftDayKey, tehranTodayKey } from "@/lib/date/range";
 import { isSupabaseConfigured } from "@/lib/env";
+import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { moduleNavItems } from "@/lib/navigation";
-import { roadmap, STATUS_LABELS, type RoadmapStatus } from "@/lib/roadmap";
 
-/** برچسب وضعیت هر مرحله. */
-function statusTone(status: RoadmapStatus) {
-  if (status === "done") return "success" as const;
-  if (status === "next") return "info" as const;
-  return "neutral" as const;
-}
-
-/** شاخص‌های کلیدی که در مرحله M6 از پایگاه داده پر می‌شوند. */
-const KPIS = [
-  { label: "فروش امروز", hint: "تا مرحله M6" },
-  { label: "سود ناخالص", hint: "تا مرحله M6" },
-  { label: "تعداد سفارش", hint: "تا مرحله M4" },
-  { label: "میانگین هر سفارش", hint: "تا مرحله M4" },
-];
+export const metadata = { title: "داشبورد" };
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<DashboardFallback />}>
+    <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری داشبورد…</div>}>
       <DashboardGate />
     </Suspense>
   );
 }
 
-function DashboardFallback() {
-  return (
-    <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted">
-      <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
-      در حال بارگذاری داشبورد…
-    </div>
-  );
-}
-
-/**
- * کنترل دسترسی داشبورد (تحلیل‌ها و گزارش‌ها فقط برای مدیر).
- * کارمند (staff) به صفحه ثبت سفارش هدایت می‌شود.
- */
 async function DashboardGate() {
   if (isSupabaseConfigured) {
     const user = await getCurrentUser();
-    if (!user) {
-      redirect("/login");
-    }
-    if (!canRoleAccessHref(user.role, "/")) {
-      redirect(homePathForRole(user.role));
-    }
+    if (!user) redirect("/login");
+    if (user.role !== "admin") redirect("/orders");
   }
   return <DashboardContent />;
 }
 
-function DashboardContent() {
+async function DashboardContent() {
+  await io();
+  const today = tehranTodayKey();
+  const [todayReport, monthReport, trendReport] = await Promise.all([
+    loadSalesReport(today, today),
+    loadSalesReport(`${today.slice(0, 8)}01`, today),
+    loadSalesReport(shiftDayKey(today, -13), today),
+  ]);
+  const topProducts = monthReport.products.slice(0, 5);
+
   return (
     <>
-      <PageHeader
-        title="داشبورد"
-        description="نمای کلی فروش، سود و هشدارهای امروز کافه"
-        badge={
-          <Badge tone="warning">مرحله M6 — در حال توسعه</Badge>
-        }
-      />
+      <PageHeader title="داشبورد" description="نمای کلی فروش، سود، هشدارها و روند کافه" badge={<Badge tone="success">آماده</Badge>} />
 
-      {/* شاخص‌های کلیدی */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {KPIS.map((kpi) => (
-          <Card key={kpi.label} className="p-4">
-            <p className="text-xs text-muted">{kpi.label}</p>
-            <p className="mt-2 text-xl font-bold text-foreground">—</p>
-            <p className="mt-1 text-[11px] text-muted">در انتظار داده ({kpi.hint})</p>
-          </Card>
-        ))}
+        <Kpi label="فروش امروز (خالص)" value={formatToman(todayReport.netSales)} sub={`${formatNumber(todayReport.ordersCount)} سفارش`} />
+        <Kpi label="سود ناخالص امروز" value={formatToman(todayReport.grossProfit)} tone={todayReport.grossProfit < 0 ? "danger" : "success"} />
+        <Kpi label="فروش ماه جاری" value={formatToman(monthReport.netSales)} sub={`${formatNumber(monthReport.ordersCount)} سفارش`} />
+        <Kpi label="سود خالص ماه جاری" value={formatToman(monthReport.netProfit)} tone={monthReport.netProfit < 0 ? "danger" : "success"} />
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        {/* نقشه راه */}
         <Card className="lg:col-span-2">
-          <CardHeader
-            title="نقشه راه پروژه"
-            description="ترتیب پیاده‌سازی ماژول‌ها و وضعیت پیشرفت"
-          />
-          <CardBody>
-            <ol className="space-y-2.5">
-              {roadmap.map((milestone) => (
-                <li
-                  key={milestone.id}
-                  className="flex items-start gap-3 rounded-lg border border-border bg-background px-3 py-2.5"
-                >
-                  <span
-                    dir="ltr"
-                    className="mt-0.5 shrink-0 rounded-md bg-surface px-1.5 py-0.5 text-xs font-bold text-foreground border border-border"
-                  >
-                    {milestone.id}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-foreground">
-                        {milestone.title}
-                      </span>
-                      <Badge tone={statusTone(milestone.status)}>
-                        {STATUS_LABELS[milestone.status]}
-                      </Badge>
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted">{milestone.summary}</p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </CardBody>
+          <CardHeader title="روند ۱۴ روز اخیر" description="فروش خالص و سود ناخالص روزانه" />
+          <CardBody><SalesTrendChart data={trendReport.daily} /></CardBody>
         </Card>
 
         <div className="space-y-4">
-          {/* وضعیت سیستم */}
           <Card>
-            <CardHeader title="وضعیت سیستم" />
-            <CardBody className="space-y-3">
-              <div className="flex items-start gap-2.5">
-                <TodayDot />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground">تاریخ امروز</p>
-                  <Suspense fallback={<TodayFallback />}>
-                    <TodayLine />
-                  </Suspense>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5">
-                <span
-                  aria-hidden
-                  className={`mt-0.5 shrink-0 ${isSupabaseConfigured ? "text-success" : "text-warning"}`}
-                >
-                  {isSupabaseConfigured ? (
-                    <CircleCheck className="h-4 w-4" />
-                  ) : (
-                    <TriangleAlert className="h-4 w-4" />
-                  )}
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground">اتصال پایگاه داده</p>
-                  <p className="text-xs text-muted">
-                    {isSupabaseConfigured
-                      ? "Supabase پیکربندی شده است."
-                      : "Supabase هنوز پیکربندی نشده است (مرحله M1)."}
-                  </p>
-                  <Link
-                    href="/health"
-                    className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                  >
-                    مشاهده صفحه سلامت سیستم
-                    <ArrowLeft aria-hidden className="h-3 w-3" />
-                  </Link>
-                </div>
-              </div>
-
-              <div className="flex items-start gap-2.5">
-                <Database aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-muted" />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-foreground">داده‌های زنده</p>
-                  <p className="text-xs text-muted">
-                    هنوز به پایگاه داده وصل نیستیم؛ اعداد بالا پس از راه‌اندازی دیتابیس
-                    واقعی می‌شوند.
-                  </p>
-                </div>
-              </div>
+            <CardHeader title="هشدارها" />
+            <CardBody className="space-y-2.5 text-xs">
+              <AlertRow ok={monthReport.lowStockCount === 0} text={monthReport.lowStockCount === 0 ? "موجودی انبار زیر حد هشدار نیست." : `${formatNumber(monthReport.lowStockCount)} ماده اولیه زیر حد هشدار است.`} href="/inventory" />
+              <AlertRow ok={monthReport.lowMargin.length === 0} text={monthReport.lowMargin.length === 0 ? "محصول کم‌حاشیه‌ای (زیر ۳۰٪) وجود ندارد." : `${formatNumber(monthReport.lowMargin.length)} محصول کم‌حاشیه: ${monthReport.lowMargin.slice(0, 3).map((p) => p.name).join("، ")}`} href="/products" />
+              <AlertRow ok={todayReport.ordersCount > 0} text={todayReport.ordersCount > 0 ? "امروز سفارش پرداخت‌شده ثبت شده است." : "امروز هنوز سفارش پرداخت‌شده‌ای ثبت نشده است."} href="/orders" />
             </CardBody>
           </Card>
 
-          {/* دسترسی سریع */}
           <Card>
-            <CardHeader title="دسترسی سریع" />
+            <CardHeader title="پرفروش‌ترین محصولات ماه" />
             <CardBody>
-              <ul className="grid grid-cols-2 gap-2">
-                {moduleNavItems.slice(1, 5).map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground hover:border-border-strong hover:bg-neutral-50"
-                      >
-                        <Icon aria-hidden className="h-4 w-4 shrink-0 text-primary" />
-                        <span className="truncate">{item.label}</span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-              <p className="mt-3 flex items-start gap-1.5 text-[11px] text-muted">
-                <Info aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                هیچ داده ساختگی در این صفحه نمایش داده نمی‌شود؛ اعداد واقعی پس از
-                پیاده‌سازی ماژول‌های فروش و مالی ظاهر می‌شوند.
-              </p>
+              {topProducts.length === 0 ? <p className="text-xs text-muted">در ماه جاری فروشی ثبت نشده است.</p> : (
+                <ul className="space-y-1.5 text-xs">
+                  {topProducts.map((p) => (
+                    <li key={p.productId ?? p.name} className="flex justify-between gap-2 rounded border border-border bg-background px-2 py-1.5"><span>{p.name} × {formatNumber(p.quantity)}</span><span>{formatNumber(p.revenue)} تومان</span></li>
+                  ))}
+                </ul>
+              )}
+              <Link href="/analytics" className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">گزارش کامل <ArrowLeft className="h-3 w-3" /></Link>
             </CardBody>
           </Card>
         </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <Card className="lg:col-span-2">
+          <CardHeader title="دسترسی سریع به ماژول‌ها" />
+          <CardBody>
+            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {moduleNavItems.filter((item) => item.href !== "/").map((item) => {
+                const Icon = item.icon;
+                return (
+                  <li key={item.href}>
+                    <Link href={item.href} className="flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground hover:border-border-strong">
+                      <Icon className="h-4 w-4 shrink-0 text-primary" /><span className="truncate">{item.label}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader title="وضعیت سیستم" />
+          <CardBody className="space-y-2.5 text-xs text-muted">
+            <p className="flex items-start gap-2"><Database className="mt-0.5 h-4 w-4 shrink-0" /> موجودی انبار: {formatToman(monthReport.inventoryValue)}</p>
+            <p className="flex items-start gap-2"><Info className="mt-0.5 h-4 w-4 shrink-0" /> نقطه سر به سر ماه: {monthReport.breakEven.breakEvenRevenue === null ? "غیرقابل محاسبه" : formatToman(monthReport.breakEven.breakEvenRevenue)}</p>
+            <p className="flex items-start gap-2"><Info className="mt-0.5 h-4 w-4 shrink-0" /> خرید موجودی ماه: {formatToman(monthReport.purchasesCash)} (جریان نقدی، نه هزینه دوره)</p>
+            <Link href="/health" className="inline-flex items-center gap-1 font-medium text-primary hover:underline">سلامت سیستم <ArrowLeft className="h-3 w-3" /></Link>
+          </CardBody>
+        </Card>
       </div>
     </>
   );
 }
 
-function TodayDot() {
+function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "success" | "danger" }) {
   return (
-    <span aria-hidden className="mt-0.5 shrink-0 text-muted">
-      <Info className="h-4 w-4" />
-    </span>
+    <Card className="p-4">
+      <p className="text-xs text-muted">{label}</p>
+      <p className={`mt-2 text-lg font-bold ${tone === "success" ? "text-success" : tone === "danger" ? "text-danger" : "text-foreground"}`}>{value}</p>
+      {sub ? <p className="mt-1 text-[11px] text-muted">{sub}</p> : null}
+    </Card>
   );
 }
 
-function TodayFallback() {
+function AlertRow({ ok, text, href }: { ok: boolean; text: string; href: string }) {
   return (
-    <span className="flex items-center gap-1.5 text-xs text-muted">
-      <Loader2 aria-hidden className="h-3.5 w-3.5 animate-spin" />
-      در حال محاسبه…
-    </span>
-  );
-}
-
-/** تاریخ امروز — در زمان درخواست محاسبه می‌شود (Cache Components). */
-async function TodayLine() {
-  await connection();
-  const now = new Date();
-  return (
-    <p className="text-xs text-muted">
-      {formatJalali(now, { style: "long", weekday: true })}
-    </p>
+    <Link href={href} className="flex items-start gap-2 rounded-lg border border-border bg-background px-2.5 py-2 hover:border-border-strong">
+      {ok ? <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" /> : <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />}
+      <span>{text}</span>
+    </Link>
   );
 }

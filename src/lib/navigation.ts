@@ -72,7 +72,7 @@ export const navGroups: NavGroup[] = [
         shortLabel: "داشبورد",
         description: "نمای کلی فروش، سود و هشدارهای امروز کافه",
         milestone: "M6",
-        status: "planned",
+        status: "ready",
         highlights: [
           "فروش امروز، این هفته و این ماه",
           "سود ناخالص و سود خالص",
@@ -89,7 +89,7 @@ export const navGroups: NavGroup[] = [
         shortLabel: "سفارش",
         description: "ثبت سفارش حضوری و بیرون‌بر و دریافت پرداخت",
         milestone: "M4",
-        status: "planned",
+        status: "ready",
         highlights: [
           "سفارش حضوری (میز) و بیرون‌بر",
           "چند کالا با تعداد و سفارشی‌سازی",
@@ -107,7 +107,7 @@ export const navGroups: NavGroup[] = [
         shortLabel: "انبار",
         description: "موجودی مواد اولیه، بسته‌بندی فیزیکی و هشدار کمبود",
         milestone: "M3",
-        status: "planned",
+        status: "ready",
         highlights: [
           "موجودی کل به واحد پایه (گرم، میلی‌لیتر، عدد)",
           "تعداد بسته/ظرف فیزیکی (مثلاً ۵ بسته قهوه ۱ کیلویی)",
@@ -124,7 +124,7 @@ export const navGroups: NavGroup[] = [
         shortLabel: "خرید",
         description: "ثبت خرید مواد اولیه و مدیریت تأمین‌کنندگان",
         milestone: "M3",
-        status: "planned",
+        status: "ready",
         highlights: [
           "تأمین‌کننده، تاریخ خرید و شرح فاکتور",
           "ماده اولیه، تعداد، واحد و اندازه بسته",
@@ -140,7 +140,7 @@ export const navGroups: NavGroup[] = [
         shortLabel: "ضایعات",
         description: "ثبت ضایعات، مصرف پرسنل و اختلاف شمارش",
         milestone: "M5",
-        status: "planned",
+        status: "ready",
         highlights: [
           "دسته‌ها: اشتباه تهیه، فاسد، منقضی، ریختن، مصرف پرسنل، سایر",
           "کسر خودکار از موجودی با ثبت دلیل",
@@ -162,7 +162,7 @@ export const navGroups: NavGroup[] = [
         shortLabel: "محصولات",
         description: "مدیریت محصولات، دسته‌بندی، قیمت و حاشیه سود",
         milestone: "M2",
-        status: "planned",
+        status: "ready",
         highlights: [
           "نام، دسته‌بندی، توضیحات و قیمت فروش",
           "بهای تمام‌شده از دستور پخت",
@@ -179,7 +179,7 @@ export const navGroups: NavGroup[] = [
         shortLabel: "دستور پخت",
         description: "ترکیب مواد اولیه، محاسبه بهای تمام‌شده و سود",
         milestone: "M2",
-        status: "planned",
+        status: "ready",
         highlights: [
           "مواد اولیه و مقادیر مصرفی هر محصول",
           "بهای تمام‌شده بر اساس قیمت خرید مواد",
@@ -201,7 +201,7 @@ export const navGroups: NavGroup[] = [
         shortLabel: "هزینه‌ها",
         description: "هزینه‌های ثابت و متغیر و محاسبه سود خالص",
         milestone: "M5",
-        status: "planned",
+        status: "ready",
         highlights: [
           "هزینه ثابت: اجاره، حقوق، برق، آب، اینترنت، تعمیرات",
           "تفکیک درآمد، تخفیف و فروش خالص",
@@ -217,7 +217,7 @@ export const navGroups: NavGroup[] = [
         shortLabel: "گزارش",
         description: "نمودارها و گزارش‌های فروش و سودآوری",
         milestone: "M6",
-        status: "planned",
+        status: "ready",
         highlights: [
           "روند فروش روزانه، هفتگی و ماهانه",
           "پرفروش‌ترین و کم‌فروش‌ترین محصولات",
@@ -233,7 +233,7 @@ export const navGroups: NavGroup[] = [
         shortLabel: "سر به سر",
         description: "نقطه سودآوری با روش حاشیه مشارکت",
         milestone: "M6",
-        status: "planned",
+        status: "ready",
         highlights: [
           "حاشیه مشارکت با لحاظ آمیخته فروش (نه میانگین ساده)",
           "درآمد نقطه سر به سر",
@@ -254,7 +254,7 @@ export const navGroups: NavGroup[] = [
         shortLabel: "پشتیبان",
         description: "پشتیبان‌گیری دستی، خروجی خوانا و مشاهده بایگانی",
         milestone: "M7",
-        status: "planned",
+        status: "ready",
         highlights: [
           "پشتیبان دستی با یک دکمه",
           "خروجی CSV، اکسل‌پسند و JSON ساخت‌یافته",

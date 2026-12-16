@@ -1,18 +1,19 @@
 import { CalendarDays } from "lucide-react";
 import { Suspense } from "react";
-import { connection } from "next/server";
+import { io } from "next/cache";
 import { formatJalali } from "@/lib/date/jalali";
 
 /**
  * نمایش تاریخ امروز به وقت تهران.
  *
  * نکته Cache Components (Next.js 16):
- * خواندن `new Date()` هنگام ساخت صفحه (prerender) خطا می‌دهد. برای همین
- * با `connection()` مشخص می‌کنیم این بخش «در زمان درخواست» اجرا شود و آن را
- * داخل `<Suspense>` می‌گذاریم تا پوسته استاتیک صفحه معطل نماند.
+ * خواندن `new Date()` هنگام ساخت صفحه (prerender) با خطای «unstable value»
+ * متوقف می‌شود. راه‌حل رسمی Next.js 16: فراخوانی `await io()` از `next/cache`
+ * پیش از خواندن مقدار، داخل یک مرز `<Suspense>`. بخش بعد از io فقط در زمان
+ * درخواست اجرا می‌شود و پوسته استاتیک صفحه فوری نمایش داده می‌شود.
  *
- * این یک کامپوننت سمت سرور است و باید از یک کامپوننت سمت سرور رندر شود
- * (یا به‌عنوان prop به کامپوننت کلاینت داده شود).
+ * این کامپوننت سمت سرور است و منطقه زمانی تهران را روی سرور اعمال می‌کند تا
+ * بین سرور و مرورگر (با هر منطقه زمانی) اختلاف hydration ایجاد نشود.
  */
 export function TodayBadge({ className = "" }: { className?: string }) {
   return (
@@ -30,7 +31,7 @@ export function TodayBadge({ className = "" }: { className?: string }) {
 }
 
 async function TodayBadgeLive({ className }: { className: string }) {
-  await connection();
+  await io();
   const now = new Date();
 
   return (

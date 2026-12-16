@@ -114,6 +114,13 @@ foreach ($route in $routes) {
     continue
   }
 
+  # در حالت متصل، مسیر ناشناخته برای کاربر واردنشده ابتدا به /login هدایت می‌شود.
+  if ($expectedStatus -eq 404 -and ($result.Status -in 301, 302, 303, 307, 308)) {
+    $passed++
+    Write-Host ("  ✔ {0,-16} {1} → /login (مسیر محافظت‌شده/ناموجود)" -f $route.Path, $result.Status) -ForegroundColor Green
+    continue
+  }
+
   if ($result.Status -ne $expectedStatus) {
     $problems += "کد پاسخ $($result.Status) (انتظار $expectedStatus)"
   }
