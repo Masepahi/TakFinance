@@ -10,7 +10,7 @@ import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getServerClient } from "@/lib/supabase/server";
 import { PurchaseForm } from "./purchase-form";
-import { createSupplierAction, toggleSupplierAction } from "./actions";
+import { createSupplierAction, returnPurchaseItemAction, toggleSupplierAction } from "./actions";
 
 export const metadata = { title: "خرید و تأمین‌کنندگان" };
 const UNIT: Record<string, string> = { g: "گرم", ml: "میلی‌لیتر", unit: "عدد" };
@@ -19,7 +19,7 @@ const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.
 export default function PurchasesPage({ searchParams }: PageProps<"/purchases">) {
   return (
     <>
-      <PageHeader title="خرید و تأمین‌کنندگان" description="ثبت فاکتور خرید، اقلام، پرداخت و افزایش خودکار موجودی" badge={<Badge tone="brand">مرحله M3</Badge>} />
+      <PageHeader title="خرید و تأمین‌کنندگان" description="ثبت فاکتور خرید، اقلام، پرداخت و افزایش خودکار موجودی" />
       <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری…</div>}>
         <Content searchParams={searchParams} />
       </Suspense>
@@ -31,7 +31,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const user = await requireStaffOrAdminPage();
   const params = await searchParams;
   const errorMsg = typeof params.error === "string" ? params.error : "";
-  const ok = params.status === "created" || params.status === "supplier-created" || params.status === "supplier-updated";
+  const ok = params.status === "created" || params.status === "supplier-created" || params.status === "supplier-updated" || params.status === "returned";
   const isAdmin = user.role === "admin";
   const db = isAdmin ? getAdminClient() : await getServerClient();
 
@@ -59,6 +59,11 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const packMap: Record<string, Array<{ id: string; label: string; base_quantity: number }>> = {};
   for (const p of packs) (packMap[p.ingredient_id] ??= []).push({ id: p.id, label: p.label, base_quantity: p.base_quantity });
   const totalDebt = purchases.reduce((s, p) => s + Math.max(Number(p.grand_total) - Number(p.paid_amount), 0), 0);
+  const returnable = isAdmin
+    ? (((await db.from("purchase_items").select("id, purchase_id, ingredient_id, quantity, unit, unit_price, returned_quantity, total_price").order("created_at", { ascending: false }).limit(60)).data ?? []) as Array<{ id: string; purchase_id: string; ingredient_id: string; quantity: number; unit: string; unit_price: number; returned_quantity: number; total_price: number }>)
+    : [];
+  const purchaseById = new Map(purchases.map((p) => [p.id, p]));
+  const ingName = new Map(ingredients.map((i) => [i.id, i.name]));
 
   return (
     <div className="space-y-4">
@@ -70,7 +75,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         <CardBody>
           {ingredients.length === 0 ? <p className="text-sm text-muted">ابتدا مدیر باید ماده اولیه در بخش انبار ثبت کند.</p> : (
             <PurchaseForm
-              ingredients={ingredients.map((i) => ({ id: i.id, name: i.name, extra: UNIT[i.unit] ?? i.unit }))}
+              ingredients={ingredients.map((i) => ({ id: i.id, name: i.name, extra: UNIT[i.unit] ?? i.unit, unit: i.unit }))}
               suppliers={suppliers.filter((s) => s.is_active).map((s) => ({ id: s.id, name: s.name }))}
               paymentMethods={methods.map((m) => ({ id: m.id, name: m.name }))}
               packSizesByIngredient={packMap}
@@ -112,6 +117,32 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
             </CardBody>
           </Card>
         </div>
+      ) : null}
+
+      {isAdmin && returnable.some((it) => Number(it.quantity) - Number(it.returned_quantity ?? 0) > 0) ? (
+        <Card>
+          <CardHeader title="برگشت از خرید / اصلاح فاکتور" description="با برگشت کالا، موجودی و میانگین بهای ماده و بهای تمام‌شده محصولات به‌صورت خودکار اصلاح می‌شود." />
+          <CardBody className="space-y-2">
+            {returnable.filter((it) => Number(it.quantity) - Number(it.returned_quantity ?? 0) > 0).slice(0, 12).map((it) => {
+              const remaining = Number(it.quantity) - Number(it.returned_quantity ?? 0);
+              const p = purchaseById.get(it.purchase_id);
+              return (
+                <details key={it.id} className="rounded-lg border border-border bg-background px-3 py-2 text-xs">
+                  <summary className="flex cursor-pointer flex-wrap justify-between gap-2">
+                    <span className="font-medium">{ingName.get(it.ingredient_id) ?? "ماده"} — {formatNumber(remaining)} {UNIT[it.unit] ?? it.unit} قابل برگشت</span>
+                    <span className="text-muted">فاکتور {p?.invoice_no ?? "—"} · {p ? formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" }) : ""}</span>
+                  </summary>
+                  <form action={returnPurchaseItemAction} className="mt-2 flex flex-wrap items-end gap-2">
+                    <input type="hidden" name="itemId" value={it.id} />
+                    <label className="text-[11px]"><span className="mb-1 block">مقدار برگشتی ({UNIT[it.unit] ?? it.unit})</span><input name="quantity" dir="ltr" inputMode="decimal" defaultValue={remaining} className={inputCls} /></label>
+                    <label className="min-w-[160px] flex-1 text-[11px]"><span className="mb-1 block">دلیل برگشت</span><input name="reason" required placeholder="مثلاً مرجوعی به تأمین‌کننده" className={inputCls} /></label>
+                    <button className="rounded-lg border border-danger/30 bg-surface px-3 py-2 text-[11px] text-danger">ثبت برگشت</button>
+                  </form>
+                </details>
+              );
+            })}
+          </CardBody>
+        </Card>
       ) : null}
 
       <Card>

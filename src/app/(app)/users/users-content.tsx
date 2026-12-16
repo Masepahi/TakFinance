@@ -99,8 +99,7 @@ export async function UsersContent({
         <CardBody className="space-y-2 text-sm">
           <p className="font-semibold text-danger">خواندن فهرست کاربران ناموفق بود.</p>
           <p className="text-muted">
-            بررسی کنید که مهاجرت‌های پایگاه داده اجرا شده‌اند و کاربر شما در جدول
-            profiles نقش مدیر دارد. جزئیات فنی در لاگ سرور ثبت شد.
+            دریافت فهرست کاربران ناموفق بود. لطفاً دوباره تلاش کنید؛ اگر مشکل ادامه داشت با پشتیبان فنی تماس بگیرید.
           </p>
         </CardBody>
       </Card>
@@ -171,12 +170,7 @@ export async function UsersContent({
               <p className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2.5 text-xs leading-5 text-warning">
                 <TriangleAlert aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
-                  برای ساخت کاربر جدید و مشاهده ایمیل‌ها، کلید{" "}
-                  <code dir="ltr" className="rounded bg-surface px-1 py-0.5">
-                    SUPABASE_SERVICE_ROLE_KEY
-                  </code>{" "}
-                  باید در فایل ‎.env.local ثبت شده باشد. این کلید فقط در سمت سرور
-                  استفاده می‌شود.
+                  امکان ساخت کاربر جدید و مشاهده ایمیل‌ها در حال حاضر فعال نیست. لطفاً با پشتیبان فنی تماس بگیرید.
                 </span>
               </p>
               <CreateUserForm disabled />
@@ -337,9 +331,7 @@ export async function UsersContent({
 
       <p className="flex items-start gap-1.5 text-xs text-muted">
         <Info aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        کنترل واقعی دسترسی در سطح پایگاه داده (سیاست‌های RLS) اعمال می‌شود؛ پنهان
-        شدن دکمه‌ها فقط برای راحتی کار است. همه اقدامات حساس در تاریخچه ممیزی ثبت
-        می‌شوند.
+        سطوح دسترسی توسط سیستم کنترل می‌شود و همه اقدامات حساس ثبت و نگهداری می‌شوند.
       </p>
     </div>
   );

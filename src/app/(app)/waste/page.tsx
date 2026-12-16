@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { Loader2, Trash2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireAdminPage } from "@/lib/auth/guards";
@@ -22,7 +21,7 @@ const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.
 export default function WastePage({ searchParams }: PageProps<"/waste">) {
   return (
     <>
-      <PageHeader title="ضایعات و اصلاح موجودی" description="ثبت ضایعات با کسر خودکار موجودی، هزینه تخمینی و گزارش پرت" badge={<Badge tone="brand">مرحله M5</Badge>} />
+      <PageHeader title="ضایعات و اصلاح موجودی" description="ثبت ضایعات با کسر خودکار موجودی، هزینه تخمینی و گزارش پرت" />
       <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری…</div>}>
         <Content searchParams={searchParams} />
       </Suspense>

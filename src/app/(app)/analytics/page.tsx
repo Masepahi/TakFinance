@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { BusyHoursChart, PaymentPieChart, SalesTrendChart, SimpleBarChart } from "@/components/charts/charts";
@@ -19,7 +18,7 @@ const inputCls = "rounded-lg border border-border-strong bg-surface px-2.5 py-1.
 export default function AnalyticsPage({ searchParams }: PageProps<"/analytics">) {
   return (
     <>
-      <PageHeader title="گزارش‌ها و تحلیل فروش" description="فروش، سود، محصولات، روش‌های پرداخت، ساعت‌های شلوغ، ضایعات و مصرف نظری/واقعی" badge={<Badge tone="brand">مرحله M6</Badge>} />
+      <PageHeader title="گزارش‌ها و تحلیل فروش" description="فروش، سود، محصولات، روش‌های پرداخت، ساعت‌های شلوغ، ضایعات و مصرف نظری/واقعی" />
       <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال محاسبه گزارش…</div>}>
         <Content searchParams={searchParams} />
       </Suspense>
@@ -57,7 +56,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         <Kpi label="تخفیف‌ها" value={formatToman(r.discounts)} />
         <Kpi label="فروش خالص" value={formatToman(r.netSales)} />
         <Kpi label="تعداد سفارش پرداخت‌شده" value={formatNumber(r.ordersCount)} />
-        <Kpi label="بهای مواد مصرفی (COGS)" value={formatToman(r.cogs)} />
+        <Kpi label="بهای مواد مصرفی" value={formatToman(r.cogs)} />
         <Kpi label="هزینه ضایعات" value={formatToman(r.wasteCost)} tone={r.wastePercent > 5 ? "warning" : undefined} />
         <Kpi label="سود ناخالص" value={formatToman(r.grossProfit)} tone={r.grossProfit < 0 ? "danger" : "success"} />
         <Kpi label="هزینه‌های عملیاتی" value={formatToman(r.operatingExpenses)} />

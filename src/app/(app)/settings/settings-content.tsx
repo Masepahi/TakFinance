@@ -147,7 +147,7 @@ export async function SettingsContent({
       <Card>
         <CardHeader
           title={`روش‌های پرداخت (${methods.length})`}
-          description="روش‌های پرداخت در فرم ثبت سفارش (مرحله M4) قابل انتخاب خواهند بود."
+          description="روش‌های پرداخت فعال در صندوق فروش قابل انتخاب هستند."
         />
         <CardBody className="space-y-4">
           <ul className="divide-y divide-border rounded-lg border border-border">
@@ -172,9 +172,7 @@ export async function SettingsContent({
                         <Badge tone="neutral">غیرفعال</Badge>
                       )}
                     </p>
-                    <p className="text-[11px] text-muted" dir="ltr">
-                      {method.code} · ترتیب {method.sort_order}
-                    </p>
+                    <p className="text-[11px] text-muted">برای دریافت پرداخت در صندوق</p>
                   </div>
                 </div>
 
@@ -215,8 +213,7 @@ export async function SettingsContent({
 
       <p className="flex items-start gap-1.5 text-xs text-muted">
         <Info aria-hidden className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-        واحدهای اندازه‌گیری و اندازه‌های بسته‌بندی در مرحله M2 (محصولات و مواد
-        اولیه) مدیریت خواهند شد. ارز پیش‌فرض تومان است.
+        واحدهای اندازه‌گیری و اندازه‌های بسته‌بندی در بخش انبار مدیریت می‌شوند. ارز پیش‌فرض تومان است.
       </p>
     </div>
   );

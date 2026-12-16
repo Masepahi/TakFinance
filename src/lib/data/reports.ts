@@ -91,7 +91,7 @@ export async function loadSalesReport(fromKey: string, toKey: string): Promise<S
   const methods = (payMethodsRes.data ?? []) as Array<{ id: string; name: string }>;
   const methodName = new Map(methods.map((m) => [m.id, m.name]));
 
-  const allProducts = (productsRes.data ?? []) as Array<{ id: string; name: string; price: number; cost_cache: number; margin_cache: number | null; category_id: string | null; is_active: boolean }>;
+  const allProducts = (productsRes.data ?? []) as Array<{ id: string; name: string; price: number; cost_cache: number | null; margin_cache: number | null; category_id: string | null; is_active: boolean }>;
   const categories = (catsRes.data ?? []) as Array<{ id: string; name: string }>;
   const catName = new Map(categories.map((c) => [c.id, c.name]));
   const productCat = new Map(allProducts.map((p) => [p.id, catName.get(p.category_id ?? "") ?? "بدون دسته"]));
@@ -214,7 +214,7 @@ export async function loadSalesReport(fromKey: string, toKey: string): Promise<S
   );
 
   // کم‌حاشیه‌ها
-  const lowMargin = allProducts.filter((p) => p.is_active && p.margin_cache !== null && Number(p.margin_cache) < 30).map((p) => ({ name: p.name, margin: p.margin_cache, price: Number(p.price), cost: Number(p.cost_cache) }));
+  const lowMargin = allProducts.filter((p) => p.is_active && p.margin_cache !== null && Number(p.margin_cache) < 30).map((p) => ({ name: p.name, margin: p.margin_cache, price: Number(p.price), cost: Number(p.cost_cache ?? 0) }));
 
   // مصرف نظری در برابر واقعی
   const actualMap = new Map<string, number>();

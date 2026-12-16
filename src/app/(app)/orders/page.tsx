@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { Loader2, ShoppingCart } from "lucide-react";
+import { randomUUID } from "node:crypto";
+import { Loader2 } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -24,7 +25,7 @@ const TABLES = Array.from({ length: 20 }, (_, i) => String(i + 1));
 export default function OrdersPage({ searchParams }: PageProps<"/orders">) {
   return (
     <>
-      <PageHeader title="ثبت سفارش" description="سفارش حضوری و بیرون‌بر، افزودنی‌ها، تخفیف و پرداخت (تک یا تقسیمی)" badge={<Badge tone="brand">مرحله M4</Badge>} />
+      <PageHeader title="ثبت سفارش" description="صندوق فروش سریع: انتخاب محصول با یک کلیک، افزودنی‌ها، تخفیف و پرداخت" />
       <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری…</div>}>
         <Content searchParams={searchParams} />
       </Suspense>
@@ -41,22 +42,29 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const isAdmin = user.role === "admin";
   const db = isAdmin ? getAdminClient() : await getServerClient();
 
-  const [productsRes, methodsRes, optionsRes, ordersRes, groupsRes] = await Promise.all([
-    db.from("products").select("id, name, price, is_active").eq("is_active", true).order("name"),
-    db.from("payment_methods").select("id, name, is_active").eq("is_active", true).order("sort_order"),
+  let productsQuery = await db.from("products").select("id, name, price, category_id, is_active").eq("is_active", true).order("name");
+  // سازگاری پیش از اعمال مهاجرت POS: اگر ستون category_id برای کارمند مجاز نباشد
+  if (productsQuery.error) {
+    productsQuery = (await db.from("products").select("id, name, price, is_active").eq("is_active", true).order("name")) as typeof productsQuery;
+  }
+  const [methodsRes, optionsRes, ordersRes, groupsRes, catsRes] = await Promise.all([
+    db.from("payment_methods").select("id, name, code, is_active").eq("is_active", true).order("sort_order"),
     db.from("customization_options").select("id, group_id, name, price_delta, is_active").eq("is_active", true).order("sort_order"),
     db.from("orders").select("id, order_no, type, table_no, status, created_by, subtotal, discount_amount, total, note, placed_at, paid_at").order("placed_at", { ascending: false }).limit(40),
     db.from("customization_groups").select("id, product_id"),
+    db.from("categories").select("id, name, is_active").eq("is_active", true).order("sort_order").order("name"),
   ]);
   if (ordersRes.error) return <Card><CardBody className="text-sm text-danger">خواندن سفارش‌ها ناموفق بود.</CardBody></Card>;
 
-  const products = (productsRes.data ?? []) as Array<{ id: string; name: string; price: number }>;
-  const methods = (methodsRes.data ?? []) as Array<{ id: string; name: string }>;
+  const products = (productsQuery.data ?? []) as Array<{ id: string; name: string; price: number; category_id?: string | null }>;
+  const methods = (methodsRes.data ?? []) as Array<{ id: string; name: string; code: string }>;
   const options = (optionsRes.data ?? []) as Array<{ id: string; group_id: string; name: string; price_delta: number }>;
   const groups = (groupsRes.data ?? []) as Array<{ id: string; product_id: string }>;
+  const categories = ((catsRes.data ?? []) as Array<{ id: string; name: string }>);
   const groupProduct = new Map(groups.map((g) => [g.id, g.product_id]));
   const orderProducts: OrderProduct[] = products.map((p) => ({
     ...p,
+    category_id: p.category_id ?? null,
     options: options.filter((o) => groupProduct.get(o.group_id) === p.id).map((o) => ({ id: o.id, name: o.name, price_delta: Number(o.price_delta) })),
   }));
 
@@ -80,12 +88,13 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       {notice ? <div className={`rounded-lg border px-3 py-2.5 text-sm ${notice.ok ? "border-success/20 bg-success-soft text-success" : "border-danger/20 bg-danger-soft text-danger"}`}>{notice.text}</div> : null}
 
       <Card>
-        <CardHeader title="سفارش جدید" description="ثبت سفارش، کسر خودکار موجودی مواد، قیمت و بهای تمام‌شده در لحظه ثبت ذخیره می‌شود." actions={<ShoppingCart className="h-4 w-4 text-muted" />} />
+        <CardHeader title="صندوق فروش" description="روی دکمه محصولات کلیک کنید تا به سبد اضافه شود؛ ثبت نهایی موجودی مواد را کسر و مبالغ را به‌صورت قطعی ثبت می‌کند." />
         <CardBody>
           {orderProducts.length === 0 ? <p className="text-sm text-muted">هنوز محصول فعالی ثبت نشده است.</p> : (
             <OrderForm
               products={orderProducts}
-              methods={methods.map((m) => ({ id: m.id, name: m.name }))}
+              categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+              methods={methods.map((m) => ({ id: m.id, name: m.name, code: m.code }))}
               staff={isAdmin ? staffRows.map((s) => ({ id: s.id, name: s.full_name || "کاربر" })) : []}
               isAdmin={isAdmin}
               tables={TABLES}
@@ -130,6 +139,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                     <div className="grid gap-2 sm:grid-cols-2">
                       <form action={addPaymentAction} className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-surface p-2">
                         <input type="hidden" name="orderId" value={o.id} />
+                        <input type="hidden" name="clientToken" value={randomUUID()} />
                         <label className="text-[11px]"><span className="mb-1 block">روش پرداخت</span>
                           <select name="methodId" className={inputCls}>{methods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
                         </label>

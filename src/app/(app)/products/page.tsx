@@ -34,7 +34,7 @@ const STATUS: Record<string, { tone: "success" | "danger"; text: string }> = {
 interface CategoryRow { id: string; name: string; description: string | null; is_active: boolean; sort_order: number; }
 interface ProductRow {
   id: string; category_id: string | null; name: string; description: string | null; price: number;
-  cost_cache: number; margin_cache: number | null; is_active: boolean; size_label: string | null;
+  cost_cache: number | null; margin_cache: number | null; is_active: boolean; size_label: string | null;
   is_seasonal: boolean; season_note: string | null;
 }
 interface PriceHistRow { id: string; product_id: string; old_price: number | null; new_price: number; changed_at: string; }
@@ -42,7 +42,7 @@ interface PriceHistRow { id: string; product_id: string; old_price: number | nul
 export default function ProductsPage({ searchParams }: PageProps<"/products">) {
   return (
     <>
-      <PageHeader title="محصولات و منو" description="مدیریت محصولات، دسته‌بندی، قیمت و حاشیه سود" badge={<Badge tone="brand">مرحله M2</Badge>} />
+      <PageHeader title="محصولات و منو" description="مدیریت محصولات، دسته‌بندی، قیمت و حاشیه سود" />
       <Suspense fallback={<Fallback />}>
         <Content searchParams={searchParams} />
       </Suspense>
@@ -65,10 +65,11 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const msg = STATUS[statusKey];
   const db = getAdminClient();
 
-  const [catsRes, prodsRes, histRes] = await Promise.all([
+  const [catsRes, prodsRes, histRes, costHistRes] = await Promise.all([
     db.from("categories").select("id, name, description, is_active, sort_order").order("sort_order").order("name"),
     db.from("products").select("id, category_id, name, description, price, cost_cache, margin_cache, is_active, size_label, is_seasonal, season_note").is("deleted_at", null).order("name"),
     db.from("product_price_history").select("id, product_id, old_price, new_price, changed_at").order("changed_at", { ascending: false }).limit(15),
+    db.from("audit_logs").select("id, entity_id, before, after, created_at").eq("action", "cost_update").eq("entity_type", "product").order("created_at", { ascending: false }).limit(12),
   ]);
 
   if (catsRes.error || prodsRes.error) {
@@ -77,6 +78,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const categories = (catsRes.data ?? []) as CategoryRow[];
   const products = (prodsRes.data ?? []) as ProductRow[];
   const history = (histRes.data ?? []) as PriceHistRow[];
+  const costHistory = (costHistRes.data ?? []) as Array<{ id: string; entity_id: string | null; before: { cost?: number | null } | null; after: { cost?: number | null; reason?: string } | null; created_at: string }>;
   const catName = new Map(categories.map((c) => [c.id, c.name]));
   const prodName = new Map(products.map((p) => [p.id, p.name]));
   const lowMarginCount = products.filter((p) => p.is_active && p.margin_cache !== null && p.margin_cache < 30).length;
@@ -159,6 +161,24 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                 ))}
               </ul>
             </div>
+            <div>
+              <h3 className="mb-1.5 text-xs font-semibold text-muted">آخرین تغییرات بهای تمام‌شده</h3>
+              <ul className="space-y-1 text-xs text-muted">
+                {costHistory.length === 0 ? <li>تغییری ثبت نشده است.</li> : null}
+                {costHistory.map((h) => (
+                  <li key={h.id} className="rounded border border-border bg-background px-2 py-1.5">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <span className="text-foreground">{prodName.get(h.entity_id ?? "") ?? "محصول"}</span>
+                      <span dir="rtl">{h.before?.cost != null ? formatNumber(h.before.cost) : "—"} ← {h.after?.cost != null ? formatNumber(h.after.cost) : "نامشخص"} تومان</span>
+                    </div>
+                    <div className="mt-0.5 flex justify-between gap-2 text-[11px]">
+                      <span>{h.after?.reason ?? "به‌روزرسانی بهای تمام‌شده"}</span>
+                      <span>{formatJalali(h.created_at, { style: "short" })}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
           </CardBody>
         </Card>
       </div>
@@ -195,7 +215,13 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                       </p>
                     </td>
                     <td className="whitespace-nowrap px-3 py-3">{formatToman(p.price)}</td>
-                    <td className="whitespace-nowrap px-3 py-3 text-muted">{formatNumber(p.cost_cache)} تومان</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-muted">
+                      {p.cost_cache === null ? (
+                        <span className="text-warning" title="رسپی معتبر یا قیمت خرید مواد کامل نیست">نامشخص</span>
+                      ) : (
+                        `${formatNumber(p.cost_cache)} تومان`
+                      )}
+                    </td>
                     <td className="px-3 py-3">
                       {margin === null ? <span className="text-muted">—</span> : (
                         <Badge tone={low ? "warning" : "success"}>{formatNumber(margin, { fractionDigits: 1 })}٪</Badge>

@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { UsersContent } from "./users-content";
 
@@ -14,7 +13,7 @@ export default function UsersPage({ searchParams }: PageProps<"/users">) {
       <PageHeader
         title="کاربران و دسترسی‌ها"
         description="مدیریت نقش‌ها و سطوح دسترسی تیم"
-        badge={<Badge tone="brand">مرحله M1</Badge>}
+       
       />
 
       <Suspense fallback={<UsersFallback />}>

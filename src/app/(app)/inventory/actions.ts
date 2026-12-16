@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
+import { friendlyError } from "@/lib/errors";
 import { formText, isUuid, parseNumberInput } from "@/lib/format/parse";
 import { getAdminClient } from "@/lib/supabase/admin";
 
@@ -91,7 +92,7 @@ export async function adjustInventoryAction(formData: FormData): Promise<void> {
     p_pack_size_id: isUuid(formText(formData, "packSizeId", 40)) ? formText(formData, "packSizeId", 40) : null,
     p_expiry_date: formText(formData, "expiryDate", 10) || null,
   });
-  if (error) redirect(`/inventory?status=error-${encodeURIComponent(error.message.slice(0, 20))}`);
+  if (error) redirect("/inventory?error=" + encodeURIComponent(friendlyError(error.message, "اصلاح موجودی ناموفق بود؛ مقدار و موجودی فعلی را بررسی کنید.")));
   refresh();
   redirect("/inventory?status=adjusted");
 }

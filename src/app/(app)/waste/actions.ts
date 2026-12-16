@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
+import { friendlyError } from "@/lib/errors";
 import { formText, isUuid, parseNumberInput } from "@/lib/format/parse";
 import { getServerClient } from "@/lib/supabase/server";
 
@@ -24,7 +25,7 @@ export async function recordWasteAction(formData: FormData): Promise<void> {
     p_quantity: quantity,
     p_reason: reason,
   });
-  if (error) redirect("/waste?error=" + encodeURIComponent(error.message.slice(0, 180)));
+  if (error) redirect("/waste?error=" + encodeURIComponent(friendlyError(error.message, "ثبت ضایعات ناموفق بود؛ موجودی ماده را بررسی کنید.")));
   revalidatePath("/waste");
   revalidatePath("/inventory");
   revalidatePath("/analytics");

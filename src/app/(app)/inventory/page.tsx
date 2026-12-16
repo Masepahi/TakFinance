@@ -37,7 +37,7 @@ const MESSAGES: Record<string, { ok: boolean; text: string }> = {
 export default function InventoryPage({ searchParams }: PageProps<"/inventory">) {
   return (
     <>
-      <PageHeader title="انبار" description="موجودی مواد اولیه، بسته‌بندی فیزیکی، حد هشدار و تاریخچه حرکت‌ها" badge={<Badge tone="brand">مرحله M3</Badge>} />
+      <PageHeader title="انبار" description="موجودی مواد اولیه، بسته‌بندی فیزیکی، حد هشدار و تاریخچه حرکت‌ها" />
       <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری…</div>}>
         <Content searchParams={searchParams} />
       </Suspense>
@@ -49,7 +49,8 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   await requireAdminPage();
   const params = await searchParams;
   const statusKey = typeof params.status === "string" ? params.status : "";
-  const status = MESSAGES[statusKey] ?? (statusKey.startsWith("error-") ? { ok: false, text: "عملیات ناموفق بود؛ موجودی یا ورودی را بررسی کنید." } : null);
+  const errorMsg = typeof params.error === "string" ? params.error : "";
+  const status = errorMsg ? { ok: false, text: errorMsg } : MESSAGES[statusKey] ?? (statusKey.startsWith("error-") ? { ok: false, text: "عملیات ناموفق بود؛ موجودی یا ورودی را بررسی کنید." } : null);
   const db = getAdminClient();
   const [ingRes, invRes, packRes, supRes, movRes] = await Promise.all([
     db.from("ingredients").select("id, name, unit, low_stock_threshold, average_cost, default_supplier_id, is_active").order("name"),

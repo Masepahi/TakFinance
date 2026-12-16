@@ -82,7 +82,7 @@ function HealthContent() {
       <PageHeader
         title="سلامت سیستم"
         description="بررسی پیکربندی، اتصال و وضعیت اجرای برنامه"
-        badge={<Badge tone="brand">مرحله M0</Badge>}
+       
       />
 
       <div className="grid gap-4 lg:grid-cols-2">

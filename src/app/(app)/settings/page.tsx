@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/page-header";
 import { SettingsContent } from "./settings-content";
 
@@ -14,7 +13,7 @@ export default function SettingsPage({ searchParams }: PageProps<"/settings">) {
       <PageHeader
         title="تنظیمات"
         description="پیکربندی کافه، روش‌های پرداخت و واحدها"
-        badge={<Badge tone="brand">مرحله M1</Badge>}
+       
       />
 
       <Suspense fallback={<SettingsFallback />}>

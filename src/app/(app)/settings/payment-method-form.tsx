@@ -14,13 +14,13 @@ export function PaymentMethodForm() {
 
   return (
     <form action={formAction} noValidate className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-1">
         <div>
           <label
             htmlFor="payment-name"
             className="mb-1.5 block text-sm font-medium text-foreground"
           >
-            عنوان نمایشی
+            عنوان روش پرداخت
           </label>
           <input
             id="payment-name"
@@ -30,46 +30,6 @@ export function PaymentMethodForm() {
             maxLength={40}
             placeholder="مثلاً کیف پول"
             className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted/60 focus:border-primary focus:outline-none"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor="payment-code"
-            className="mb-1.5 block text-sm font-medium text-foreground"
-          >
-            کد یکتا
-          </label>
-          <input
-            id="payment-code"
-            name="code"
-            type="text"
-            dir="ltr"
-            required
-            pattern="[a-z][a-z0-9_]{1,29}"
-            placeholder="wallet"
-            autoComplete="off"
-            className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted/60 focus:border-primary focus:outline-none"
-          />
-          <p className="mt-1 text-[11px] text-muted">
-            حروف انگلیسی کوچک، عدد و _ (مثلاً wallet_gift)
-          </p>
-        </div>
-
-        <div>
-          <label
-            htmlFor="payment-sort"
-            className="mb-1.5 block text-sm font-medium text-foreground"
-          >
-            ترتیب نمایش
-          </label>
-          <input
-            id="payment-sort"
-            name="sortOrder"
-            type="number"
-            inputMode="numeric"
-            defaultValue={0}
-            className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
           />
         </div>
       </div>

@@ -70,7 +70,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
       </Card>
 
       <Card>
-        <CardHeader title="جدول‌های موجود در بایگانی" description="تعداد ردیف‌های هر جدول و دانلود CSV سازگار با اکسل (UTF-8 با BOM)" actions={<FileJson className="h-4 w-4 text-muted" />} />
+        <CardHeader title="بخش‌های موجود در بایگانی" description="تعداد رکوردهای هر بخش و امکان دانلود خروجی سازگار با اکسل" actions={<FileJson className="h-4 w-4 text-muted" />} />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] text-sm">
             <thead><tr className="border-b border-border bg-background text-xs text-muted"><th className="px-3 py-2.5 text-start font-medium">جدول</th><th className="px-3 py-2.5 text-start font-medium">تعداد ردیف</th><th className="px-3 py-2.5 text-start font-medium">خروجی CSV</th></tr></thead>

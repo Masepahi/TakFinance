@@ -83,20 +83,13 @@ export async function createPaymentMethodAction(
   if (!canManageSettings(actor.role)) return { error: "دسترسی غیرمجاز." };
 
   const name = String(formData.get("name") ?? "").trim();
-  const code = String(formData.get("code") ?? "")
-    .trim()
-    .toLowerCase();
+  const rawCode = String(formData.get("code") ?? "").trim().toLowerCase();
+  const code = PAYMENT_CODE_PATTERN.test(rawCode) ? rawCode : `method_${Date.now().toString(36)}${Math.floor(Math.random() * 900 + 100)}`;
   const sortOrderRaw = Number.parseInt(String(formData.get("sortOrder") ?? "0"), 10);
   const sortOrder = Number.isFinite(sortOrderRaw) ? sortOrderRaw : 0;
 
   if (name.length < 2 || name.length > 40) {
     return { error: "نام روش پرداخت باید بین ۲ تا ۴۰ کاراکتر باشد." };
-  }
-  if (!PAYMENT_CODE_PATTERN.test(code)) {
-    return {
-      error:
-        "کد روش پرداخت باید با حرف انگلیسی کوچک شروع شود و فقط شامل حروف کوچک، عدد و _ باشد (۲ تا ۳۰ کاراکتر).",
-    };
   }
 
   try {

@@ -3,7 +3,6 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { io } from "next/cache";
 import { ArrowLeft, CircleCheck, Database, Info, Loader2, TriangleAlert } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { SalesTrendChart } from "@/components/charts/charts";
@@ -45,7 +44,7 @@ async function DashboardContent() {
 
   return (
     <>
-      <PageHeader title="داشبورد" description="نمای کلی فروش، سود، هشدارها و روند کافه" badge={<Badge tone="success">آماده</Badge>} />
+      <PageHeader title="داشبورد" description="نمای کلی فروش، سود، هشدارها و روند کافه" />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi label="فروش امروز (خالص)" value={formatToman(todayReport.netSales)} sub={`${formatNumber(todayReport.ordersCount)} سفارش`} />

@@ -11,7 +11,7 @@ import { addRecipeItemAction, removeRecipeItemAction, saveRecipeAction } from ".
 
 export const metadata = { title: "دستور پخت و بهای تمام‌شده" };
 
-interface ProductRow { id: string; name: string; price: number; cost_cache: number; margin_cache: number | null; }
+interface ProductRow { id: string; name: string; price: number; cost_cache: number | null; margin_cache: number | null; }
 interface IngredientRow { id: string; name: string; unit: string; average_cost: number; }
 interface RecipeRow { id: string; product_id: string; yield_quantity: number; notes: string | null; }
 interface RecipeItemRow { id: string; recipe_id: string; ingredient_id: string; quantity: number; }
@@ -24,7 +24,7 @@ const btnTiny = "inline-flex items-center gap-1 rounded-md border border-border 
 export default function RecipesPage({ searchParams }: PageProps<"/recipes">) {
   return (
     <>
-      <PageHeader title="دستور پخت و بهای تمام‌شده" description="ترکیب مواد اولیه هر محصول و محاسبه خودکار بهای تمام‌شده و حاشیه سود" badge={<Badge tone="brand">مرحله M2</Badge>} />
+      <PageHeader title="دستور پخت و بهای تمام‌شده" description="ترکیب مواد اولیه هر محصول و محاسبه خودکار بهای تمام‌شده و حاشیه سود" />
       <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری…</div>}>
         <Content searchParams={searchParams} />
       </Suspense>
@@ -55,6 +55,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const combinedCost = recipeItems.reduce((s, it) => s + it.quantity * (ingMap.get(it.ingredient_id)?.average_cost ?? 0), 0);
   const yieldQty = recipe?.yield_quantity ?? 1;
   const computedCost = combinedCost / yieldQty;
+  const hasUnpricedIngredient = recipeItems.some((it) => (ingMap.get(it.ingredient_id)?.average_cost ?? 0) <= 0);
 
   const messages: Record<string, string> = {
     saved: "دستور پخت ذخیره شد.",
@@ -102,9 +103,9 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                 <CardBody className="space-y-4">
                   <div className="grid gap-3 sm:grid-cols-4">
                     <Metric label="قیمت فروش" value={formatToman(selected.price)} />
-                    <Metric label="بهای تمام‌شده" value={formatToman(selected.cost_cache)} />
+                    <Metric label="بهای تمام‌شده" value={selected.cost_cache === null ? "نامشخص" : formatToman(selected.cost_cache)} />
                     <Metric label="حاشیه سود" value={selected.margin_cache === null ? "—" : `${formatNumber(selected.margin_cache, { fractionDigits: 1 })}٪`} />
-                    <Metric label="سود هر واحد" value={formatToman(selected.price - selected.cost_cache)} />
+                    <Metric label="سود هر واحد" value={selected.cost_cache === null ? "—" : formatToman(selected.price - selected.cost_cache)} />
                   </div>
 
                   <form action={saveRecipeAction} className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-background p-3">
@@ -166,7 +167,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                       <button className={btnPrimary}><Plus className="h-4 w-4" /> افزودن</button>
                     </form>
                   )}
-                  <p className="text-xs text-muted">جمع مواد برای کل دستور: {formatToman(combinedCost)} · مقدار خروجی: {formatNumber(yieldQty)} · بهای محاسبه‌شده هر واحد: {formatToman(computedCost)}</p>
+                  <p className="text-xs text-muted">جمع مواد برای کل دستور: {formatToman(combinedCost)} · مقدار خروجی: {formatNumber(yieldQty)} · بهای محاسبه‌شده هر واحد: {hasUnpricedIngredient ? "نامشخص (برای برخی مواد قیمت خرید ثبت نشده است)" : formatToman(computedCost)}</p>
                 </CardBody>
               </Card>
             </div>
