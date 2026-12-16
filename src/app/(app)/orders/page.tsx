@@ -9,7 +9,8 @@ import { formatJalali, formatTehranTime } from "@/lib/date/jalali";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getServerClient } from "@/lib/supabase/server";
-import { OrderForm, type OrderProduct } from "./order-form";
+import { rankTopSellers } from "@/lib/orders/top-sellers";
+import { OrderForm, type OrderProduct, type TopSeller } from "./order-form";
 import { addPaymentAction, cancelOrderAction, updateDiscountAction } from "./actions";
 
 export const metadata = { title: "ثبت سفارش" };
@@ -38,7 +39,6 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const params = await searchParams;
   const errorMsg = typeof params.error === "string" ? params.error : "";
   const okStatus = typeof params.status === "string" ? params.status : "";
-  const createdNo = typeof params.no === "string" ? params.no : "";
   const isAdmin = user.role === "admin";
   const db = isAdmin ? getAdminClient() : await getServerClient();
 
@@ -50,7 +50,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const [methodsRes, optionsRes, ordersRes, groupsRes, catsRes] = await Promise.all([
     db.from("payment_methods").select("id, name, code, is_active").eq("is_active", true).order("sort_order"),
     db.from("customization_options").select("id, group_id, name, price_delta, is_active").eq("is_active", true).order("sort_order"),
-    db.from("orders").select("id, order_no, type, table_no, status, created_by, subtotal, discount_amount, total, note, placed_at, paid_at").order("placed_at", { ascending: false }).limit(40),
+    db.from("orders").select("id, order_no, type, table_no, status, created_by, subtotal, discount_amount, discount_reason, total, note, placed_at, paid_at").order("placed_at", { ascending: false }).limit(40),
     db.from("customization_groups").select("id, product_id"),
     db.from("categories").select("id, name, is_active").eq("is_active", true).order("sort_order").order("name"),
   ]);
@@ -68,7 +68,28 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
     options: options.filter((o) => groupProduct.get(o.group_id) === p.id).map((o) => ({ id: o.id, name: o.name, price_delta: Number(o.price_delta) })),
   }));
 
-  const orders = (ordersRes.data ?? []) as Array<{ id: string; order_no: string; type: string; table_no: string | null; status: string; created_by: string | null; subtotal: number; discount_amount: number; total: number; note: string | null; placed_at: string; paid_at: string | null }>;
+  // پرفروش‌ها: ابتدا RPC بهینه (پس از اجرای مهاجرت)، در غیر این صورت محاسبه سبک از سفارش‌های پرداخت‌شده
+  let topSellers: TopSeller[] = [];
+  const activeProductNames = new Map(products.map((p) => [p.id, p.name]));
+  const topRes = await db.rpc("get_top_selling_products", { p_limit: 8 });
+  if (!topRes.error && Array.isArray(topRes.data)) {
+    topSellers = (topRes.data as Array<{ product_id: string; name: string; quantity: number }>)
+      .filter((t) => activeProductNames.has(t.product_id))
+      .map((t) => ({ product_id: t.product_id, name: t.name, quantity: Number(t.quantity) }));
+  } else {
+    const paidOrders = await db.from("orders").select("id").eq("status", "paid").limit(400);
+    const paidIds = ((paidOrders.data ?? []) as Array<{ id: string }>).map((o) => o.id);
+    if (paidIds.length > 0) {
+      const paidItems = await db.from("order_items").select("product_id, quantity").in("order_id", paidIds);
+      topSellers = rankTopSellers(
+        ((paidItems.data ?? []) as Array<{ product_id: string | null; quantity: number }>),
+        activeProductNames,
+        8,
+      );
+    }
+  }
+
+  const orders = (ordersRes.data ?? []) as Array<{ id: string; order_no: string; type: string; table_no: string | null; status: string; created_by: string | null; subtotal: number; discount_amount: number; discount_reason: string | null; total: number; note: string | null; placed_at: string; paid_at: string | null }>;
   const orderIds = orders.map((o) => o.id);
   const [itemsRes, paysRes, profilesRes] = await Promise.all([
     orderIds.length ? db.from("order_items").select("id, order_id, product_name, quantity, unit_price, line_total, note").in("order_id", orderIds) : Promise.resolve({ data: [] }),
@@ -81,7 +102,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const profileName = new Map(staffRows.map((p) => [p.id, p.full_name || "کاربر"]));
   const methodName = new Map(methods.map((m) => [m.id, m.name]));
 
-  const notice = errorMsg ? { ok: false, text: errorMsg } : okStatus === "created" ? { ok: true, text: `سفارش با موفقیت ثبت شد${createdNo ? ` (${createdNo})` : ""}.` } : okStatus ? { ok: true, text: "سفارش به‌روزرسانی شد." } : null;
+  const notice = errorMsg ? { ok: false, text: errorMsg } : okStatus === "created" ? { ok: true, text: "سفارش با موفقیت ثبت شد." } : okStatus ? { ok: true, text: "سفارش به‌روزرسانی شد." } : null;
 
   return (
     <div className="space-y-4">
@@ -95,9 +116,8 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
               products={orderProducts}
               categories={categories.map((c) => ({ id: c.id, name: c.name }))}
               methods={methods.map((m) => ({ id: m.id, name: m.name, code: m.code }))}
-              staff={isAdmin ? staffRows.map((s) => ({ id: s.id, name: s.full_name || "کاربر" })) : []}
-              isAdmin={isAdmin}
               tables={TABLES}
+              topSellers={topSellers}
             />
           )}
         </CardBody>
@@ -134,7 +154,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                   </ul>
                   {oPays.length > 0 ? <p className="text-muted">پرداخت‌ها: {oPays.map((p) => `${methodName.get(p.method_id) ?? "روش"} ${formatNumber(p.amount)} تومان`).join(" · ")}</p> : null}
                   {o.note ? <p className="text-muted">یادداشت: {o.note}</p> : null}
-                  {Number(o.discount_amount) > 0 ? <p className="text-muted">تخفیف: {formatToman(o.discount_amount)}</p> : null}
+                  {Number(o.discount_amount) > 0 ? <p className="text-muted">تخفیف: {formatToman(o.discount_amount)}{o.discount_reason ? ` — ${o.discount_reason}` : ""}</p> : null}
                   {o.status === "open" ? (
                     <div className="grid gap-2 sm:grid-cols-2">
                       <form action={addPaymentAction} className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-surface p-2">

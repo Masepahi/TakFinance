@@ -48,7 +48,7 @@ export function resolvePayments(input: {
     .map((m) => ({ method_id: m.id, amount: Math.round((Number(amounts[m.id]) || 0) * 100) / 100 }))
     .filter((p) => p.amount > 0);
   const paid = payments.reduce((s, p) => s + p.amount, 0);
-  if (Math.abs(paid - total) > 0.5) {
+  if (Math.abs(paid - total) > 0.001) {
     return { payments: [], error: "جمع مبالغ پرداخت ترکیبی باید دقیقاً برابر مبلغ نهایی باشد." };
   }
   return { payments };

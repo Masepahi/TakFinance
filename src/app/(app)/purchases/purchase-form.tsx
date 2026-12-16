@@ -1,155 +1,258 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
-import { formatNumber } from "@/lib/format/numbers";
+import { useMemo, useState, type ReactNode } from "react";
+import { ChevronDown, ChevronUp, Minus, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
+import { formatNumber, formatToman } from "@/lib/format/numbers";
+import {
+  addIngredientToCart,
+  changeCartLineQuantity,
+  removeCartLine,
+  type PurchaseCartLine,
+} from "@/lib/purchases/cart";
+import {
+  allowedPurchaseUnits,
+  preparePurchaseLine,
+  type BaseUnit,
+  type PurchaseUnit,
+} from "@/lib/purchases/convert";
 import { createPurchaseAction } from "./actions";
 
-export interface PurchaseFormOption {
+export interface PurchaseIngredient {
   id: string;
   name: string;
-  extra?: string;
-  unit?: string;
+  unit: BaseUnit;
+  category: string;
+  averageCost: number;
 }
-interface Line {
-  ingredient_id: string;
-  quantity: string;
-  unit_price: string;
-  unit: string;
-  pack_size_id: string;
-  package_count: string;
-}
-const UNIT_LABEL: Record<string, string> = { g: "گرم", kg: "کیلوگرم", ml: "میلی‌لیتر", L: "لیتر", unit: "عدد", pack: "بسته" };
-function unitOptions(base: string): string[] {
-  if (base === "g") return ["g", "kg", "pack"];
-  if (base === "ml") return ["ml", "L", "pack"];
-  return ["unit", "pack"];
-}
+export interface PurchaseFormOption { id: string; name: string; }
 
 const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
+const btnTiny = "inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground";
+const UNIT_LABEL: Record<string, string> = { g: "گرم", kg: "کیلوگرم", ml: "میلی‌لیتر", L: "لیتر", unit: "عدد", pack: "بسته" };
 
 export function PurchaseForm({
   ingredients,
-  suppliers,
   paymentMethods,
   packSizesByIngredient,
   today,
 }: {
-  ingredients: PurchaseFormOption[];
-  suppliers: PurchaseFormOption[];
+  ingredients: PurchaseIngredient[];
   paymentMethods: PurchaseFormOption[];
   packSizesByIngredient: Record<string, Array<{ id: string; label: string; base_quantity: number }>>;
   today: string;
 }) {
-  const firstBase = ingredients[0]?.unit ?? "g";
-  const [lines, setLines] = useState<Line[]>([
-    { ingredient_id: ingredients[0]?.id ?? "", quantity: "", unit_price: "", unit: unitOptions(firstBase)[0], pack_size_id: "", package_count: "1" },
-  ]);
+  const [category, setCategory] = useState<string>("all");
+  const [search, setSearch] = useState("");
+  const [lines, setLines] = useState<PurchaseCartLine[]>([]);
+  const [shipping, setShipping] = useState("");
+  const [discount, setDiscount] = useState("");
   const [paid, setPaid] = useState("");
-  const [payMethod, setPayMethod] = useState(paymentMethods[0]?.id ?? "");
+  const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
-  const updateLine = (idx: number, patch: Partial<Line>) =>
-    setLines((cur) => cur.map((line, i) => (i === idx ? { ...line, ...patch } : line)));
+  const ingMap = useMemo(() => new Map(ingredients.map((i) => [i.id, i])), [ingredients]);
+  const categories = useMemo(
+    () => [...new Set(ingredients.map((i) => i.category || "عمومی"))],
+    [ingredients],
+  );
+  const visible = useMemo(() => {
+    const q = search.trim();
+    return ingredients.filter(
+      (i) => (category === "all" || (i.category || "عمومی") === category) && (!q || i.name.includes(q)),
+    );
+  }, [ingredients, category, search]);
 
-  const byId = new Map(ingredients.map((i) => [i.id, i]));
-  const toBase = (l: Line): { quantity: number; unit_price: number } | null => {
-    const baseUnit = byId.get(l.ingredient_id)?.unit ?? "g";
-    const qty = Number(l.quantity);
-    const price = Number(l.unit_price);
-    if (!l.ingredient_id || !(qty > 0) || !(price >= 0)) return null;
-    if (l.unit === "kg" || l.unit === "L") {
-      if ((l.unit === "kg" && baseUnit !== "g") || (l.unit === "L" && baseUnit !== "ml")) return null;
-      return { quantity: qty * 1000, unit_price: price / 1000 };
-    }
-    if (l.unit === "pack") {
-      const pack = (packSizesByIngredient[l.ingredient_id] ?? []).find((p) => p.id === l.pack_size_id);
-      if (!pack || !(pack.base_quantity > 0)) return null;
-      return { quantity: qty * pack.base_quantity, unit_price: price / pack.base_quantity };
-    }
-    return { quantity: qty, unit_price: price };
+  const addIngredient = (ing: PurchaseIngredient) => {
+    setLines((cur) => addIngredientToCart(cur, ing, `${ing.id}-${Date.now()}-${cur.length}`));
   };
-  const parsedLines = lines
-    .map((l) => ({ line: l, base: toBase(l) }))
-    .filter((x): x is { line: Line; base: { quantity: number; unit_price: number } } => x.base !== null)
-    .map(({ line, base }) => ({
-      ingredient_id: line.ingredient_id,
-      quantity: Math.round(base.quantity * 10000) / 10000,
-      unit_price: Math.round(base.unit_price * 10000) / 10000,
-      pack_size_id: line.unit === "pack" ? line.pack_size_id : null,
-      package_count: Math.max(parseInt(line.package_count, 10) || 1, 1),
-    }));
-  const itemsTotal = lines.reduce((s, l) => {
-    const base = toBase(l);
-    return base ? s + base.quantity * base.unit_price : s;
-  }, 0);
-  const invalidLines = lines.filter((l) => String(l.quantity).trim() !== "" && toBase(l) === null).length;
+  const updateLine = (key: string, patch: Partial<PurchaseCartLine>) =>
+    setLines((cur) => cur.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  const changeQty = (key: string, delta: number) =>
+    setLines((cur) => changeCartLineQuantity(cur, key, delta));
+  const removeLine = (key: string) => setLines((cur) => removeCartLine(cur, key));
 
-  return (
-    <form action={createPurchaseAction} className="space-y-3">
-      <input type="hidden" name="items" value={JSON.stringify(parsedLines)} />
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className="text-xs"><span className="mb-1 block font-medium">تأمین‌کننده</span>
-          <select name="supplierId" className={inputCls}><option value="">بدون تأمین‌کننده</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
-        </label>
-        <label className="text-xs"><span className="mb-1 block font-medium">تاریخ خرید</span>
-          <input name="purchaseDate" type="date" defaultValue={today} className={inputCls} />
-        </label>
-        <label className="text-xs"><span className="mb-1 block font-medium">شماره فاکتور</span>
-          <input name="invoiceNo" maxLength={60} className={inputCls} />
-        </label>
-      </div>
+  const converted = lines.map((line) => {
+    const ing = ingMap.get(line.ingredient_id);
+    const pack = (packSizesByIngredient[line.ingredient_id] ?? []).find((p) => p.id === line.pack_size_id);
+    const priceMissing = String(line.unit_price).trim() === "";
+    const res = !ing
+      ? { quantity: 0, unit_price: 0, line_total: 0, error: "قلم نامعتبر است." }
+      : priceMissing
+        ? { quantity: 0, unit_price: 0, line_total: 0, error: "قیمت واحد را وارد کنید." }
+        : preparePurchaseLine({
+            quantity: Number(line.quantity),
+            unitPrice: Number(line.unit_price),
+            unit: line.unit,
+            baseUnit: ing.unit,
+            packBaseQuantity: pack?.base_quantity ?? null,
+          });
+    return { line, ing, pack, res };
+  });
+  const validLines = converted.filter((x) => !x.res.error && x.res.quantity > 0);
+  const invalidCount = converted.filter((x) => Boolean(x.res.error)).length;
+  const itemsTotal = validLines.reduce((s, x) => s + x.res.line_total, 0);
+  const shippingNum = Math.max(Number(shipping) || 0, 0);
+  const discountNum = Math.max(Number(discount) || 0, 0);
+  const finalTotal = Math.max(Math.round((itemsTotal + shippingNum - discountNum) * 100) / 100, 0);
 
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h3 className="text-xs font-semibold text-muted">اقلام خرید — مقدار و قیمت را به واحد دلخواه (گرم/کیلوگرم/لیتر/بسته) وارد کنید؛ به واحد پایه تبدیل می‌شود.</h3>
-          <button type="button" onClick={() => setLines((c) => { const b = ingredients.find((i) => i.id === c[0]?.ingredient_id)?.unit ?? "g"; return [...c, { ingredient_id: ingredients[0]?.id ?? "", quantity: "", unit_price: "", unit: unitOptions(b)[0], pack_size_id: "", package_count: "1" }]; })} className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground"><Plus className="h-3 w-3" /> قلم جدید</button>
-        </div>
-        {lines.map((line, idx) => {
+  const payload = validLines.map((x) => ({
+    ingredient_id: x.line.ingredient_id,
+    quantity: x.res.quantity,
+    unit_price: x.res.unit_price,
+    pack_size_id: x.line.unit === "pack" ? x.line.pack_size_id : null,
+    package_count: Math.max(parseInt(x.line.package_count, 10) || 1, 1),
+  }));
+
+  const cartPanel: ReactNode = (
+    <div className="flex max-h-[78vh] flex-col gap-3 overflow-y-auto lg:max-h-[calc(100vh-9rem)]">
+      <div className="space-y-1.5">
+        {lines.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted">
+            برای شروع، روی اقلام خرید کلیک کنید.
+          </p>
+        ) : null}
+        {converted.map(({ line, ing, pack, res }) => {
+          const baseUnit = ing?.unit ?? "g";
+          const units = allowedPurchaseUnits(baseUnit);
           const packs = packSizesByIngredient[line.ingredient_id] ?? [];
-          const baseUnit = byId.get(line.ingredient_id)?.unit ?? "g";
-          const opts = unitOptions(baseUnit);
           return (
-            <div key={idx} className="grid gap-2 rounded-lg border border-border bg-background p-2 sm:grid-cols-[1.8fr_0.8fr_0.8fr_1fr_1.2fr_0.7fr_auto]">
-              <select aria-label="ماده" value={line.ingredient_id} onChange={(e) => { const b = byId.get(e.target.value)?.unit ?? "g"; updateLine(idx, { ingredient_id: e.target.value, pack_size_id: "", unit: unitOptions(b)[0] }); }} className={inputCls}>
-                {ingredients.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.extra})</option>)}
-              </select>
-              <input aria-label="مقدار" dir="ltr" inputMode="decimal" placeholder="مقدار" value={line.quantity} onChange={(e) => updateLine(idx, { quantity: e.target.value })} className={inputCls} />
-              <select aria-label="واحد خرید" value={line.unit} onChange={(e) => updateLine(idx, { unit: e.target.value })} className={inputCls}>
-                {opts.map((u) => <option key={u} value={u}>{UNIT_LABEL[u]}</option>)}
-              </select>
-              <input aria-label="قیمت هر واحد" dir="ltr" inputMode="decimal" placeholder={`قیمت هر ${UNIT_LABEL[line.unit] ?? ""}`} value={line.unit_price} onChange={(e) => updateLine(idx, { unit_price: e.target.value })} className={inputCls} />
-              <select aria-label="اندازه بسته" value={line.pack_size_id} onChange={(e) => updateLine(idx, { pack_size_id: e.target.value, unit: e.target.value ? "pack" : line.unit })} className={inputCls}>
-                <option value="">{line.unit === "pack" ? "انتخاب بسته (الزامی)" : "اندازه بسته"}</option>
-                {packs.map((p) => <option key={p.id} value={p.id}>{p.label} ({p.base_quantity} {baseUnit === "g" ? "گرم" : baseUnit === "ml" ? "میلی‌لیتر" : "عدد"})</option>)}
-              </select>
-              <input aria-label="تعداد بسته" dir="ltr" inputMode="numeric" placeholder="بسته" value={line.package_count} onChange={(e) => updateLine(idx, { package_count: e.target.value })} className={inputCls} />
-              <button type="button" aria-label="حذف قلم" onClick={() => setLines((c) => (c.length === 1 ? c : c.filter((_, i) => i !== idx)))} className="rounded-md border border-border bg-surface p-1.5 text-muted hover:text-danger"><Trash2 className="h-3.5 w-3.5" /></button>
+            <div key={line.key} className="rounded-lg border border-border bg-background p-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{ing?.name ?? "قلم"}</p>
+                  <p className={`text-[11px] ${res.error ? "text-danger" : "text-muted"}`}>
+                    {res.error
+                      ? res.error
+                      : `${formatNumber(res.quantity, { fractionDigits: 3 })} ${UNIT_LABEL[baseUnit]} × ${formatToman(res.unit_price)} = ${formatToman(res.line_total)}`}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button type="button" aria-label="کاهش تعداد" onClick={() => changeQty(line.key, -1)} className="rounded-md border border-border bg-surface p-1.5 text-muted hover:text-foreground"><Minus className="h-3.5 w-3.5" /></button>
+                  <button type="button" aria-label="افزایش تعداد" onClick={() => changeQty(line.key, 1)} className="rounded-md border border-border bg-surface p-1.5 text-muted hover:text-foreground"><Plus className="h-3.5 w-3.5" /></button>
+                  <button type="button" aria-label="حذف" onClick={() => removeLine(line.key)} className={btnTiny}><Trash2 className="h-3.5 w-3.5" /></button>
+                </div>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
+                <label><span className="mb-1 block">مقدار ({UNIT_LABEL[line.unit]})</span>
+                  <input dir="ltr" inputMode="decimal" value={line.quantity} onChange={(e) => updateLine(line.key, { quantity: e.target.value })} className={inputCls} />
+                </label>
+                <label><span className="mb-1 block">قیمت هر {UNIT_LABEL[line.unit]}</span>
+                  <input dir="ltr" inputMode="decimal" value={line.unit_price} onChange={(e) => updateLine(line.key, { unit_price: e.target.value })} className={inputCls} />
+                </label>
+                <label><span className="mb-1 block">واحد</span>
+                  <select value={line.unit} onChange={(e) => updateLine(line.key, { unit: e.target.value as PurchaseUnit, pack_size_id: e.target.value === "pack" ? line.pack_size_id : "" })} className={inputCls}>
+                    {units.map((u) => <option key={u} value={u}>{UNIT_LABEL[u]}</option>)}
+                  </select>
+                </label>
+                <label><span className="mb-1 block">بسته‌بندی</span>
+                  <select value={line.pack_size_id} onChange={(e) => updateLine(line.key, { pack_size_id: e.target.value, unit: e.target.value ? "pack" : baseUnit })} className={inputCls}>
+                    <option value="">{line.unit === "pack" ? "انتخاب بسته (الزامی)" : "بدون بسته"}</option>
+                    {packs.map((p) => <option key={p.id} value={p.id}>{p.label} ({formatNumber(p.base_quantity)} {UNIT_LABEL[baseUnit]})</option>)}
+                  </select>
+                </label>
+                {line.unit === "pack" ? (
+                  <label className="col-span-2"><span className="mb-1 block">تعداد بسته</span>
+                    <input dir="ltr" inputMode="numeric" value={line.package_count} onChange={(e) => updateLine(line.key, { package_count: e.target.value })} className={inputCls} />
+                    {pack ? <span className="mt-0.5 block text-muted">هر بسته {formatNumber(pack.base_quantity)} {UNIT_LABEL[baseUnit]}</span> : null}
+                  </label>
+                ) : null}
+              </div>
             </div>
           );
         })}
-        {invalidLines > 0 ? <p className="text-[11px] text-danger">{invalidLines} قلم ناقص است (مقدار/قیمت یا انتخاب بسته برای واحد بسته‌ای).</p> : null}
+        {invalidCount > 0 ? (
+          <p className="text-[11px] text-danger">
+            {formatNumber(invalidCount)} قلم ناقص است؛ مقدار و قیمت واحد را کامل کنید.
+          </p>
+        ) : null}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className="text-xs"><span className="mb-1 block font-medium">هزینه ارسال (تومان)</span><input name="shippingAmount" dir="ltr" inputMode="decimal" defaultValue="" className={inputCls} /></label>
-        <label className="text-xs"><span className="mb-1 block font-medium">تخفیف فاکتور (تومان)</span><input name="discountAmount" dir="ltr" inputMode="decimal" defaultValue="" className={inputCls} /></label>
-        <label className="text-xs"><span className="mb-1 block font-medium">روش پرداخت</span>
-          <select name="paymentMethodId" value={payMethod} onChange={(e) => setPayMethod(e.target.value)} className={inputCls}>
-            <option value="">بدون پرداخت (نسیه)</option>
-            {paymentMethods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-          </select>
-        </label>
-        <label className="text-xs"><span className="mb-1 block font-medium">مبلغ پرداختی (تومان)</span><input name="paidAmount" dir="ltr" inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={formatNumber(itemsTotal)} className={inputCls} /></label>
-        <label className="text-xs sm:col-span-2"><span className="mb-1 block font-medium">توضیح پرداخت / یادداشت فاکتور</span><input name="paymentNote" maxLength={200} className={inputCls} /></label>
+      <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-background p-3 text-xs">
+        <label><span className="mb-1 block font-medium">هزینه ارسال</span><input dir="ltr" inputMode="decimal" value={shipping} onChange={(e) => setShipping(e.target.value)} placeholder="۰" className={inputCls} /></label>
+        <label><span className="mb-1 block font-medium">تخفیف فاکتور</span><input dir="ltr" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="۰" className={inputCls} /></label>
       </div>
-      <details className="rounded-lg border border-border bg-background px-3 py-2 text-xs">
-        <summary className="cursor-pointer font-medium text-foreground">یادداشت خرید</summary>
-        <input name="note" maxLength={300} className={`${inputCls} mt-2`} placeholder="یادداشت اختیاری" />
-      </details>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-semibold">جمع اقلام: {formatNumber(itemsTotal)} تومان</p>
-        <button type="submit" disabled={parsedLines.length === 0 || invalidLines > 0} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-50">ثبت خرید و افزایش موجودی</button>
+      <div className="space-y-1 rounded-lg border border-border bg-background p-3 text-xs">
+        <div className="flex justify-between"><span>جمع اقلام</span><span>{formatToman(itemsTotal)}</span></div>
+        <div className="flex justify-between"><span>ارسال</span><span>{formatToman(shippingNum)}</span></div>
+        <div className="flex justify-between"><span>تخفیف</span><span className="text-danger">{formatToman(discountNum)}</span></div>
+        <div className="flex justify-between text-sm font-semibold"><span>مبلغ نهایی</span><span>{formatToman(finalTotal)}</span></div>
+      </div>
+
+      <button type="submit" disabled={payload.length === 0 || invalidCount > 0} className="sticky bottom-0 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-50">
+        <ShoppingCart className="h-4 w-4" />{payload.length === 0 ? "اقلام خرید را انتخاب کنید" : `ثبت خرید و افزایش موجودی — ${formatToman(finalTotal)}`}
+      </button>
+    </div>
+  );
+
+  return (
+    <form action={createPurchaseAction} className="grid gap-4 lg:grid-cols-[1fr_360px]">
+      <input type="hidden" name="items" value={JSON.stringify(payload)} />
+      <div className="space-y-3">
+        <div className="grid gap-2 sm:grid-cols-3">
+          <label className="text-xs"><span className="mb-1 block font-medium">تاریخ خرید</span><input name="purchaseDate" type="date" defaultValue={today} className={inputCls} /></label>
+          <label className="text-xs"><span className="mb-1 block font-medium">شماره فاکتور</span><input name="invoiceNo" maxLength={60} className={inputCls} /></label>
+          <div className="relative text-xs">
+            <span className="mb-1 block font-medium">جستجوی قلم</span>
+            <Search className="pointer-events-none absolute end-2.5 top-[2.1rem] h-4 w-4 text-muted" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="نام ماده اولیه…" className={`${inputCls} pe-8`} />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" onClick={() => setCategory("all")} className={`rounded-full border px-3 py-1.5 text-xs ${category === "all" ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-muted hover:text-foreground"}`}>همه اقلام</button>
+          {categories.map((c) => (
+            <button key={c} type="button" onClick={() => setCategory(c)} className={`rounded-full border px-3 py-1.5 text-xs ${category === c ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-muted hover:text-foreground"}`}>{c}</button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+          {visible.map((ing) => (
+            <button key={ing.id} type="button" onClick={() => addIngredient(ing)} className="flex min-h-[64px] flex-col items-start justify-between gap-1 rounded-xl border border-border bg-surface p-3 text-start shadow-card transition-colors hover:border-primary hover:bg-primary-soft active:scale-[0.99]">
+              <span className="line-clamp-2 text-sm font-semibold text-foreground">{ing.name}</span>
+              <span className="text-[11px] text-muted">واحد پایه: {UNIT_LABEL[ing.unit] ?? ing.unit}{ing.averageCost > 0 ? ` · ${formatToman(ing.averageCost)}` : ""}</span>
+            </button>
+          ))}
+          {visible.length === 0 ? <p className="col-span-full rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted">قلمی یافت نشد.</p> : null}
+        </div>
+
+        <label className="block text-xs"><span className="mb-1 block font-medium">یادداشت خرید (اختیاری)</span><input name="note" maxLength={300} className={inputCls} /></label>
+
+        <div className="grid gap-2 rounded-lg border border-border bg-background p-3 text-xs sm:grid-cols-3">
+          <label><span className="mb-1 block font-medium">روش پرداخت</span>
+            <select name="paymentMethodId" className={inputCls}>
+              <option value="">بدون پرداخت (نسیه)</option>
+              {paymentMethods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+          </label>
+          <label><span className="mb-1 block font-medium">مبلغ پرداختی (تومان)</span>
+            <input name="paidAmount" dir="ltr" inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={formatNumber(finalTotal)} className={inputCls} />
+          </label>
+          <label><span className="mb-1 block font-medium">توضیح پرداخت / یادداشت فاکتور</span><input name="paymentNote" maxLength={200} className={inputCls} /></label>
+        </div>
+      </div>
+
+      <aside className="hidden lg:block">
+        <div className="sticky top-4 rounded-xl border border-border bg-surface p-3 shadow-card">
+          <h3 className="mb-2 flex items-center justify-between text-sm font-bold"><span>سبد خرید</span><span className="text-xs font-normal text-muted">{formatNumber(lines.length)} قلم · {formatToman(finalTotal)}</span></h3>
+          {cartPanel}
+        </div>
+      </aside>
+
+      <div className="fixed inset-x-0 bottom-16 z-30 px-3 lg:hidden">
+        {mobileCartOpen ? (
+          <div className="max-h-[72vh] overflow-y-auto rounded-t-2xl border border-border bg-surface p-3 shadow-2xl">
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="text-sm font-bold">سبد خرید ({formatNumber(lines.length)})</h3>
+              <button type="button" onClick={() => setMobileCartOpen(false)} className={btnTiny}>بستن <ChevronDown className="h-3.5 w-3.5" /></button>
+            </div>
+            {cartPanel}
+          </div>
+        ) : (
+          <button type="button" onClick={() => setMobileCartOpen(true)} className="flex w-full items-center justify-between rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-fg shadow-xl">
+            <span className="flex items-center gap-2"><ShoppingCart className="h-4 w-4" />سبد خرید ({formatNumber(lines.length)})</span>
+            <span className="flex items-center gap-2">{formatToman(finalTotal)} <ChevronUp className="h-4 w-4" /></span>
+          </button>
+        )}
       </div>
     </form>
   );

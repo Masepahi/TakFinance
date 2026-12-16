@@ -129,7 +129,7 @@ describe("ناوبری — محدودسازی بر اساس نقش", () => {
     expect(adminItems).toHaveLength(allNavItems.length);
   });
 
-  it("کارمند فقط «ثبت سفارش» و «خرید و تأمین‌کنندگان» را می‌بیند", () => {
+  it("کارمند فقط «ثبت سفارش» و «خرید» را می‌بیند", () => {
     const staffItems = visibleNavGroups("staff").flatMap((g) => g.items);
     expect(staffItems.map((item) => item.href).sort()).toEqual(
       [...STAFF_ALLOWED_HREFS].sort(),

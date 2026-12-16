@@ -25,14 +25,12 @@ export async function createIngredientAction(formData: FormData): Promise<void> 
   const name = formText(formData, "name", 80);
   const unit = formText(formData, "unit", 10);
   const threshold = parseNumberInput(formData.get("threshold"));
-  const supplierRaw = formText(formData, "supplierId", 40);
   if (name.length < 2 || !["g", "ml", "unit"].includes(unit)) redirect("/inventory?status=error-invalid");
   const db = getAdminClient();
   const { error } = await db.from("ingredients").insert({
     name,
     unit,
     low_stock_threshold: Number.isFinite(threshold) && threshold >= 0 ? threshold : 0,
-    default_supplier_id: isUuid(supplierRaw) ? supplierRaw : null,
   });
   if (error) redirect("/inventory?status=error-save");
   refresh();
@@ -44,14 +42,13 @@ export async function updateIngredientAction(formData: FormData): Promise<void> 
   const id = formText(formData, "id", 40);
   if (!isUuid(id)) redirect("/inventory?status=error-invalid");
   const threshold = parseNumberInput(formData.get("threshold"));
-  const supplierRaw = formText(formData, "supplierId", 40);
   const name = formText(formData, "name", 80);
   if (name.length < 2 || !Number.isFinite(threshold) || threshold < 0) redirect("/inventory?status=error-invalid");
   const db = getAdminClient();
+  // default_supplier_id عمداً دست‌نخورده می‌ماند تا اطلاعات تاریخی تأمین‌کننده حفظ شود
   const { error } = await db.from("ingredients").update({
     name,
     low_stock_threshold: threshold,
-    default_supplier_id: isUuid(supplierRaw) ? supplierRaw : null,
     is_active: formData.get("isActive") === "on",
   }).eq("id", id);
   if (error) redirect("/inventory?status=error-save");

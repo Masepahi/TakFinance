@@ -1,6 +1,5 @@
 import { Suspense } from "react";
-import { Loader2, Plus, Truck } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Loader2, Truck } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireStaffOrAdminPage } from "@/lib/auth/guards";
@@ -9,17 +8,18 @@ import { formatJalali } from "@/lib/date/jalali";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getServerClient } from "@/lib/supabase/server";
+import type { BaseUnit } from "@/lib/purchases/convert";
 import { PurchaseForm } from "./purchase-form";
-import { createSupplierAction, returnPurchaseItemAction, toggleSupplierAction } from "./actions";
+import { returnPurchaseItemAction } from "./actions";
 
-export const metadata = { title: "خرید و تأمین‌کنندگان" };
+export const metadata = { title: "خرید" };
 const UNIT: Record<string, string> = { g: "گرم", ml: "میلی‌لیتر", unit: "عدد" };
 const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
 
 export default function PurchasesPage({ searchParams }: PageProps<"/purchases">) {
   return (
     <>
-      <PageHeader title="خرید و تأمین‌کنندگان" description="ثبت فاکتور خرید، اقلام، پرداخت و افزایش خودکار موجودی" />
+      <PageHeader title="خرید" description="ثبت سریع فاکتور خرید، افزایش خودکار موجودی و به‌روزرسانی بهای مواد" />
       <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری…</div>}>
         <Content searchParams={searchParams} />
       </Suspense>
@@ -31,25 +31,44 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const user = await requireStaffOrAdminPage();
   const params = await searchParams;
   const errorMsg = typeof params.error === "string" ? params.error : "";
-  const ok = params.status === "created" || params.status === "supplier-created" || params.status === "supplier-updated" || params.status === "returned";
+  const ok = params.status === "created" || params.status === "returned";
   const isAdmin = user.role === "admin";
   const db = isAdmin ? getAdminClient() : await getServerClient();
 
-  const [ingsRes, supsRes, methodsRes, packsRes, purchasesRes] = await Promise.all([
-    db.from("ingredients").select("id, name, unit, is_active").eq("is_active", true).order("name"),
-    db.from("suppliers").select("id, name, is_active").order("name"),
+  // واکشی اقلام انباری؛ در نسخه قبل از مهاجرت دسته‌بندی، بدون ستون category هم کار می‌کند
+  let ingredientRaw: unknown[] | null = null;
+  if (isAdmin) {
+    const full = await db.from("ingredients").select("id, name, unit, average_cost, category, is_active").eq("is_active", true).order("name");
+    if (!full.error) {
+      ingredientRaw = full.data;
+    } else {
+      const fallback = await db.from("ingredients").select("id, name, unit, average_cost, is_active").eq("is_active", true).order("name");
+      ingredientRaw = fallback.data;
+    }
+  } else {
+    const full = await db.from("ingredients").select("id, name, unit, category, is_active").eq("is_active", true).order("name");
+    if (!full.error) {
+      ingredientRaw = full.data;
+    } else {
+      const fallback = await db.from("ingredients").select("id, name, unit, is_active").eq("is_active", true).order("name");
+      ingredientRaw = fallback.data;
+    }
+  }
+  const [methodsRes, packsRes, purchasesRes, suppliersRes] = await Promise.all([
     db.from("payment_methods").select("id, name, is_active").eq("is_active", true).order("sort_order"),
     db.from("ingredient_pack_sizes").select("id, ingredient_id, label, base_quantity"),
     db.from("purchases").select("id, supplier_id, purchase_date, invoice_no, grand_total, paid_amount, payment_method_id, created_by, created_at").order("created_at", { ascending: false }).limit(50),
+    // فقط برای نمایش نام تأمین‌کننده در خریدهای تاریخی؛ هیچ مدیریت/انتخابی در UI نیست
+    db.from("suppliers").select("id, name").order("name"),
   ]);
   if (purchasesRes.error) {
     return <Card><CardBody className="text-sm text-danger">خواندن خریدها ناموفق بود.</CardBody></Card>;
   }
-  const ingredients = (ingsRes.data ?? []) as Array<{ id: string; name: string; unit: string; is_active: boolean }>;
-  const suppliers = (supsRes.data ?? []) as Array<{ id: string; name: string; is_active: boolean }>;
+  const ingredients = (ingredientRaw ?? []) as Array<{ id: string; name: string; unit: string; average_cost?: number | null; category?: string | null; is_active: boolean }>;
   const methods = (methodsRes.data ?? []) as Array<{ id: string; name: string; is_active: boolean }>;
   const packs = (packsRes.data ?? []) as Array<{ id: string; ingredient_id: string; label: string; base_quantity: number }>;
   const purchases = (purchasesRes.data ?? []) as Array<{ id: string; supplier_id: string | null; purchase_date: string; invoice_no: string | null; grand_total: number; paid_amount: number; payment_method_id: string | null; created_by: string | null; created_at: string }>;
+  const suppliers = ((suppliersRes.data ?? []) as unknown) as Array<{ id: string; name: string }>;
   const supMap = new Map(suppliers.map((s) => [s.id, s.name]));
   const methodMap = new Map(methods.map((m) => [m.id, m.name]));
   const payMethodNames = new Map<string, string>(methodMap);
@@ -75,8 +94,13 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         <CardBody>
           {ingredients.length === 0 ? <p className="text-sm text-muted">ابتدا مدیر باید ماده اولیه در بخش انبار ثبت کند.</p> : (
             <PurchaseForm
-              ingredients={ingredients.map((i) => ({ id: i.id, name: i.name, extra: UNIT[i.unit] ?? i.unit, unit: i.unit }))}
-              suppliers={suppliers.filter((s) => s.is_active).map((s) => ({ id: s.id, name: s.name }))}
+              ingredients={ingredients.map((i) => ({
+                id: i.id,
+                name: i.name,
+                unit: i.unit as BaseUnit,
+                category: i.category || "عمومی",
+                averageCost: Number(i.average_cost ?? 0),
+              }))}
               paymentMethods={methods.map((m) => ({ id: m.id, name: m.name }))}
               packSizesByIngredient={packMap}
               today={tehranTodayKey()}
@@ -84,40 +108,6 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           )}
         </CardBody>
       </Card>
-
-      {isAdmin ? (
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card>
-            <CardHeader title="تأمین‌کننده جدید" />
-            <CardBody>
-              <form action={createSupplierAction} className="space-y-2">
-                <input name="name" required placeholder="نام تأمین‌کننده" className={inputCls} />
-                <input name="contactName" placeholder="نام رابط" className={inputCls} />
-                <input name="phone" placeholder="تلفن" dir="ltr" className={inputCls} />
-                <input name="address" placeholder="آدرس" className={inputCls} />
-                <button className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover"><Plus className="h-4 w-4" /> افزودن تأمین‌کننده</button>
-              </form>
-            </CardBody>
-          </Card>
-          <Card className="lg:col-span-2">
-            <CardHeader title={`تأمین‌کنندگان (${formatNumber(suppliers.length)})`} description="مدیریت فعال/غیرفعال بودن تأمین‌کننده‌ها" />
-            <CardBody>
-              <ul className="divide-y divide-border rounded-lg border border-border">
-                {suppliers.map((s) => (
-                  <li key={s.id} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
-                    <span className="flex items-center gap-2">{s.name}{s.is_active ? <Badge tone="success">فعال</Badge> : <Badge tone="neutral">غیرفعال</Badge>}</span>
-                    <form action={toggleSupplierAction}>
-                      <input type="hidden" name="id" value={s.id} />
-                      <button className="rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground">{s.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}</button>
-                    </form>
-                  </li>
-                ))}
-                {suppliers.length === 0 ? <li className="px-3 py-3 text-xs text-muted">تأمین‌کننده‌ای ثبت نشده است.</li> : null}
-              </ul>
-            </CardBody>
-          </Card>
-        </div>
-      ) : null}
 
       {isAdmin && returnable.some((it) => Number(it.quantity) - Number(it.returned_quantity ?? 0) > 0) ? (
         <Card>
@@ -146,7 +136,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       ) : null}
 
       <Card>
-        <CardHeader title={isAdmin ? `تاریخچه خریدها (${formatNumber(purchases.length)})` : "خریدهای ثبت‌شده شما"} description={isAdmin ? `مانده قابل پرداخت به تأمین‌کنندگان (خریدهای اخیر): ${formatToman(totalDebt)}` : "خریدهای ثبت‌شده قطعی‌اند؛ اصلاح فقط توسط مدیر امکان‌پذیر است."} />
+        <CardHeader title={isAdmin ? `تاریخچه خریدها (${formatNumber(purchases.length)})` : "خریدهای ثبت‌شده شما"} description={isAdmin ? `مانده پرداخت خریدها (خریدهای اخیر): ${formatToman(totalDebt)}` : "خریدهای ثبت‌شده قطعی‌اند؛ اصلاح فقط توسط مدیر امکان‌پذیر است."} />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] text-sm">
             <thead><tr className="border-b border-border bg-background text-xs text-muted"><th className="px-3 py-2.5 text-start font-medium">تاریخ</th><th className="px-3 py-2.5 text-start font-medium">تأمین‌کننده</th><th className="px-3 py-2.5 text-start font-medium">فاکتور</th><th className="px-3 py-2.5 text-start font-medium">مبلغ نهایی</th><th className="px-3 py-2.5 text-start font-medium">پرداختی</th><th className="px-3 py-2.5 text-start font-medium">مانده</th><th className="px-3 py-2.5 text-start font-medium">روش</th></tr></thead>

@@ -17,7 +17,6 @@ const MOVE_LABELS: Record<string, string> = { purchase: "خرید", usage: "مص
 interface IngredientRow { id: string; name: string; unit: string; low_stock_threshold: number; average_cost: number; default_supplier_id: string | null; is_active: boolean; }
 interface InvItemRow { id: string; ingredient_id: string; packaging_type: string; quantity: number; unit_count: number; pack_size_id: string | null; expiry_date: string | null; }
 interface PackRow { id: string; ingredient_id: string; label: string; base_quantity: number; }
-interface SupplierRow { id: string; name: string; }
 interface MovementRow { id: string; ingredient_id: string; movement_type: string; quantity: number; unit_cost: number; reference_type: string | null; reason: string | null; created_at: string; }
 
 const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
@@ -52,20 +51,17 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const errorMsg = typeof params.error === "string" ? params.error : "";
   const status = errorMsg ? { ok: false, text: errorMsg } : MESSAGES[statusKey] ?? (statusKey.startsWith("error-") ? { ok: false, text: "عملیات ناموفق بود؛ موجودی یا ورودی را بررسی کنید." } : null);
   const db = getAdminClient();
-  const [ingRes, invRes, packRes, supRes, movRes] = await Promise.all([
+  const [ingRes, invRes, packRes, movRes] = await Promise.all([
     db.from("ingredients").select("id, name, unit, low_stock_threshold, average_cost, default_supplier_id, is_active").order("name"),
     db.from("inventory_items").select("id, ingredient_id, packaging_type, quantity, unit_count, pack_size_id, expiry_date"),
     db.from("ingredient_pack_sizes").select("id, ingredient_id, label, base_quantity"),
-    db.from("suppliers").select("id, name").eq("is_active", true).order("name"),
     db.from("inventory_movements").select("id, ingredient_id, movement_type, quantity, unit_cost, reference_type, reason, created_at").order("created_at", { ascending: false }).limit(40),
   ]);
   const ingredients = (ingRes.data ?? []) as IngredientRow[];
   const invItems = (invRes.data ?? []) as InvItemRow[];
   const packs = (packRes.data ?? []) as PackRow[];
-  const suppliers = (supRes.data ?? []) as SupplierRow[];
   const movements = (movRes.data ?? []) as MovementRow[];
   const ingMap = new Map(ingredients.map((i) => [i.id, i]));
-  const supMap = new Map(suppliers.map((s) => [s.id, s.name]));
   const stockFor = (id: string) => invItems.filter((x) => x.ingredient_id === id && x.quantity > 0);
   const totalValue = ingredients.reduce((sum, ing) => sum + stockFor(ing.id).reduce((s, x) => s + x.quantity, 0) * ing.average_cost, 0);
   const lowStock = ingredients.filter((i) => i.is_active && i.low_stock_threshold > 0 && stockFor(i.id).reduce((s, x) => s + x.quantity, 0) <= i.low_stock_threshold);
@@ -100,10 +96,6 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                 </select>
                 <input name="threshold" placeholder="حد هشدار" inputMode="decimal" dir="ltr" className={inputCls} />
               </div>
-              <select name="supplierId" className={inputCls} aria-label="تأمین‌کننده پیش‌فرض">
-                <option value="">بدون تأمین‌کننده پیش‌فرض</option>
-                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
               <button className={btnPrimary}><Plus className="h-4 w-4" /> افزودن ماده</button>
             </form>
             <p className="mt-2 text-[11px] text-muted">موجودی اولیه را می‌توانید از طریق «اصلاح موجودی» یا ثبت خرید اضافه کنید.</p>
@@ -128,7 +120,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                     <tr key={ing.id} className="border-b border-border align-top last:border-0">
                       <td className="px-3 py-3">
                         <p className="flex items-center gap-2 font-medium">{ing.name} {!ing.is_active ? <Badge tone="neutral">غیرفعال</Badge> : null}</p>
-                        <p className="text-xs text-muted">{supMap.get(ing.default_supplier_id ?? "") ?? "بدون تأمین‌کننده"} · حد هشدار {formatNumber(ing.low_stock_threshold)} {UNIT_LABELS[ing.unit]}</p>
+                        <p className="text-xs text-muted">حد هشدار {formatNumber(ing.low_stock_threshold)} {UNIT_LABELS[ing.unit]}</p>
                       </td>
                       <td className="px-3 py-3">
                         <span className={low ? "font-semibold text-danger" : "font-semibold"}>{formatNumber(qty)} {UNIT_LABELS[ing.unit]}</span>
@@ -158,9 +150,8 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                             <form action={updateIngredientAction} className="space-y-2 border-t border-border pt-2">
                               <input type="hidden" name="id" value={ing.id} />
                               <input name="name" defaultValue={ing.name} className={inputCls} aria-label="نام" />
-                              <div className="grid grid-cols-2 gap-2">
+                              <div className="grid grid-cols-1 gap-2">
                                 <input name="threshold" defaultValue={ing.low_stock_threshold} dir="ltr" className={inputCls} aria-label="حد هشدار" />
-                                <select name="supplierId" defaultValue={ing.default_supplier_id ?? ""} className={inputCls} aria-label="تأمین‌کننده"><option value="">بدون تأمین‌کننده</option>{suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select>
                               </div>
                               <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="isActive" defaultChecked={ing.is_active} className="accent-[var(--color-primary)]" /> فعال</label>
                               <button className={btnTiny}>ذخیره مشخصات</button>
