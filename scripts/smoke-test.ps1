@@ -50,16 +50,26 @@ $routes = @(
 )
 
 function Wait-ForServer {
-  $deadline = (Get-Date).AddSeconds($StartupTimeoutSeconds)
-  while ((Get-Date) -lt $deadline) {
-    $code = & curl.exe -sS -o NUL -w "%{http_code}" --max-time 5 "$BaseUrl/" 2>$null
-    if ("$code" -eq "200") { return $true }
-    Start-Sleep -Milliseconds 500
+  # در PowerShell 5.1 خطای stderr فرمان‌های بومی (مثل curl) با EAP=Stop
+  # به خطا تبدیل می‌شود؛ موقتاً Continue می‌کنیم چون اینجا خطای اتصال طبیعی است.
+  $previousEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $deadline = (Get-Date).AddSeconds($StartupTimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+      $code = & curl.exe -sS -o NUL -w "%{http_code}" --max-time 5 "$BaseUrl/" 2>$null
+      if ("$code" -eq "200") { return $true }
+      Start-Sleep -Milliseconds 500
+    }
+    return $false
+  } finally {
+    $ErrorActionPreference = $previousEap
   }
-  return $false
 }
 
 function Get-Page([string]$Url) {
+  $previousEap = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
   $tmp = [System.IO.Path]::GetTempFileName()
   try {
     $code = & curl.exe -sS -o $tmp -w "%{http_code}" --max-time 20 $Url 2>$null
@@ -67,6 +77,7 @@ function Get-Page([string]$Url) {
     if ($null -eq $body) { $body = "" }
     return @{ Status = [int]$code; Body = $body }
   } finally {
+    $ErrorActionPreference = $previousEap
     Remove-Item $tmp -ErrorAction SilentlyContinue
   }
 }
