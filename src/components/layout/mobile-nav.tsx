@@ -1,0 +1,159 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Menu, X } from "lucide-react";
+import { navGroups, primaryMobileNavItems, type NavItem } from "@/lib/navigation";
+import { BrandMark } from "./brand";
+import { isActivePath } from "./sidebar";
+
+/**
+ * ناوبری موبایل: نوار پایین برای چهار مقصد پرکاربرد + دکمه «بیشتر»
+ * که یک کشوی کامل با همه ماژول‌ها باز می‌کند.
+ *
+ * چرا نوار پاییت؟ ثبت سفارش و انبار پرتکرارترین کارهای صندوق‌دار و گارسون‌اند
+ * و باید در یک ضربه در دسترس باشند.
+ */
+export function MobileNav() {
+  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+
+  // بستن کشو با کلید Escape
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+
+  // جلوگیری از اسکرول صفحه پشت کشو
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [open]);
+
+  // بستن خودکار کشو هنگام جابه‌جایی بین صفحه‌ها.
+  // الگوی پیشنهادی ری‌اکت: تنظیم state هنگام رندر (نه داخل effect) تا رندر زنجیره‌ای ایجاد نشود.
+  const [previousPathname, setPreviousPathname] = useState(pathname);
+  if (previousPathname !== pathname) {
+    setPreviousPathname(pathname);
+    if (open) setOpen(false);
+  }
+
+  return (
+    <>
+      <nav
+        aria-label="ناوبری سریع"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface lg:hidden"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        <ul className="grid grid-cols-5">
+          {primaryMobileNavItems.map((item) => (
+            <BottomNavItem key={item.href} item={item} pathname={pathname} />
+          ))}
+          <li>
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              aria-expanded={open}
+              className="flex w-full flex-col items-center justify-center gap-0.5 px-1 py-2 text-[11px] text-muted hover:text-foreground"
+            >
+              <Menu aria-hidden className="h-5 w-5" />
+              <span>بیشتر</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      {open ? (
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="منوی برنامه">
+          <button
+            type="button"
+            aria-label="بستن منو"
+            onClick={() => setOpen(false)}
+            className="absolute inset-0 bg-neutral-900/40"
+          />
+          <div className="absolute inset-y-0 start-0 flex w-72 max-w-[85%] flex-col border-e border-border bg-surface shadow-xl">
+            <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
+              <BrandMark />
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="بستن منو"
+                className="rounded-lg p-1.5 text-muted hover:bg-neutral-100 hover:text-foreground"
+              >
+                <X aria-hidden className="h-5 w-5" />
+              </button>
+            </div>
+
+            <nav aria-label="همه ماژول‌ها" className="flex-1 overflow-y-auto px-3 py-4">
+              <div className="space-y-5">
+                {navGroups.map((group) => (
+                  <div key={group.title}>
+                    <h2 className="mb-1.5 px-3 text-xs font-semibold text-muted">
+                      {group.title}
+                    </h2>
+                    <ul className="space-y-0.5">
+                      {group.items.map((item) => (
+                        <DrawerLink key={item.href} item={item} pathname={pathname} />
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </nav>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function linkClasses(active: boolean): string {
+  return `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${
+    active
+      ? "bg-primary-soft font-semibold text-primary"
+      : "text-muted hover:bg-neutral-100 hover:text-foreground"
+  }`;
+}
+
+function DrawerLink({ item, pathname }: { item: NavItem; pathname: string }) {
+  const Icon = item.icon;
+  const active = isActivePath(pathname, item.href);
+
+  return (
+    <li>
+      <Link href={item.href} aria-current={active ? "page" : undefined} className={linkClasses(active)}>
+        <Icon aria-hidden className="h-4 w-4 shrink-0" />
+        <span className="truncate">{item.label}</span>
+      </Link>
+    </li>
+  );
+}
+
+function BottomNavItem({ item, pathname }: { item: NavItem; pathname: string }) {
+  const Icon = item.icon;
+  const active = isActivePath(pathname, item.href);
+
+  return (
+    <li>
+      <Link
+        href={item.href}
+        aria-current={active ? "page" : undefined}
+        className={`flex w-full flex-col items-center justify-center gap-0.5 px-1 py-2 text-[11px] ${
+          active ? "font-semibold text-primary" : "text-muted"
+        }`}
+      >
+        <Icon aria-hidden className="h-5 w-5" />
+        <span className="truncate">{item.shortLabel}</span>
+      </Link>
+    </li>
+  );
+}

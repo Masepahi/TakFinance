@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="کافه تاک‌یارد">
+  <title>کافه تاک‌یارد</title>
+  <rect width="64" height="64" rx="14" fill="#74472f"/>
+
+  <!-- بخار قهوه -->
+  <g fill="#ffffff" opacity="0.9">
+    <rect x="19" y="13" width="3.5" height="9" rx="1.75"/>
+    <rect x="27" y="10" width="3.5" height="12" rx="1.75"/>
+    <rect x="35" y="13" width="3.5" height="9" rx="1.75"/>
+  </g>
+
+  <!-- دسته فنجان -->
+  <path d="M42 31h4a5.5 5.5 0 0 1 0 11h-4" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- بدنه فنجان -->
+  <path d="M15 26h27v13a9 9 0 0 1-9 9h-9a9 9 0 0 1-9-9z" fill="#ffffff"/>
+
+  <!-- زیر فنجان -->
+  <rect x="12" y="53" width="33" height="4.5" rx="2.25" fill="#ffffff"/>
+</svg>

@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+/*
+ * طراحی بصری تاک‌یارد
+ * ----------------------------------------------------------------------------
+ * - چیدمان راست‌چین (RTL) با پالت رنگی گرمِ کافه‌ای.
+ * - فقط حالت روشن پیش‌فرض دارد تا ظاهر در همه دستگاه‌ها یکسان و قابل پیش‌بینی باشد.
+ * - از توکل‌های Tailwind v4 استفاده می‌شود؛ رنگ‌های سفارشی در اینجا تعریف می‌شوند
+ *   و به‌صورت خودکار کلاس‌هایی مثل `bg-primary` یا `text-muted` می‌سازند.
+ */
+
+@theme {
+  /* فونت فارسی از `next/font` روی عنصر html ست می‌شود */
+  --font-sans: var(--font-vazirmatn), "Vazirmatn", ui-sans-serif, system-ui,
+    sans-serif;
+
+  /* رنگ‌های پایه */
+  --color-background: #f7f6f4;
+  --color-surface: #ffffff;
+  --color-foreground: #1c1917;
+  --color-muted: #78716c;
+  --color-border: #e7e5e4;
+  --color-border-strong: #d6d3d1;
+
+  /* رنگ اصلی برند (قهوه‌ای اسپرسو) */
+  --color-primary: #74472f;
+  --color-primary-hover: #5f3b29;
+  --color-primary-soft: #f3e9e1;
+  --color-primary-fg: #ffffff;
+
+  /* رنگ‌های وضعیت */
+  --color-success: #15803d;
+  --color-success-soft: #dcfce7;
+  --color-warning: #b45309;
+  --color-warning-soft: #fef3c7;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fee2e2;
+  --color-info: #1d4ed8;
+  --color-info-soft: #dbeafe;
+
+  /* فاصله‌های سایه نرم برای کارت‌ها */
+  --shadow-card: 0 1px 2px 0 rgb(28 25 23 / 0.05);
+}
+
+/* جلوگیری از تاریک شدن خودکار رابط توسط مرورگر */
+html {
+  color-scheme: light;
+}
+
+body {
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/*
+ * در حالت RTL برخی چیدمان‌ها با ویژگی‌های منطقی (inline-start/end) کار می‌کنند
+ * و نیازی به بازنویسی ندارند. جهت راست‌چین روی `<html dir="rtl">` تنظیم می‌شود.
+ */
+
+/* اسکرول‌بار مینیمال برای منوها و جدول‌ها */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+
+/* تمرکز صفحه‌کلید برای دسترس‌پذیری */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
