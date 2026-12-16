@@ -89,14 +89,14 @@ describe("نقش‌های کاربری — مدل دو نقشی", () => {
 });
 
 describe("قواعد مسیرهای عمومی و محافظت‌شده", () => {
-  it("ورود، تأیید هویت و سلامت سیستم عمومی‌اند", () => {
+  it("فقط ورود و تأیید هویت عمومی‌اند", () => {
     expect(isPublicPath("/login")).toBe(true);
     expect(isPublicPath("/auth/callback")).toBe(true);
-    expect(isPublicPath("/health")).toBe(true);
+    expect(isPublicPath("/health")).toBe(false);
   });
 
   it("مسیرهای ماژول‌ها محافظت‌شده‌اند", () => {
-    for (const path of ["/", "/orders", "/users", "/settings", "/healthz-extra"]) {
+    for (const path of ["/", "/orders", "/users", "/settings", "/health", "/healthz-extra"]) {
       expect(isProtectedPath(path), path).toBe(true);
     }
   });

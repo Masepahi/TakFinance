@@ -59,7 +59,8 @@ function Wait-ForServer {
     $deadline = (Get-Date).AddSeconds($StartupTimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
       $code = & curl.exe -sS -o NUL -w "%{http_code}" --max-time 5 "$BaseUrl/" 2>$null
-      if ("$code" -eq "200") { return $true }
+      # در حالت متصل، ریشه به /login هدایت می‌شود (307)؛ هر پاسخ HTTP یعنی سرور آماده است.
+      if ("$code" -match "^(200|30[12378])$") { return $true }
       Start-Sleep -Milliseconds 500
     }
     return $false
@@ -100,6 +101,18 @@ foreach ($route in $routes) {
 
   $result = Get-Page $url
   $problems = @()
+
+  # در حالت متصل به Supabase، مسیرهای محافظت‌شده برای کاربر واردنشده به /login هدایت می‌شوند.
+  $nonRedirectingPaths = @("/login", "/manifest.json", "/icon.svg", "/no-such-page")
+  if (
+    $expectedStatus -eq 200 -and
+    ($result.Status -in 301, 302, 303, 307, 308) -and
+    ($nonRedirectingPaths -notcontains $route.Path)
+  ) {
+    $passed++
+    Write-Host ("  ✔ {0,-16} {1} → /login (محافظت‌شده)" -f $route.Path, $result.Status) -ForegroundColor Green
+    continue
+  }
 
   if ($result.Status -ne $expectedStatus) {
     $problems += "کد پاسخ $($result.Status) (انتظار $expectedStatus)"

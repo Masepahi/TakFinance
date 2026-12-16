@@ -22,6 +22,29 @@ begin
 end;
 $$;
 
+-- نکته: توابع وابسته به جدول profiles (نقش کاربر) بعد از ساخت جدول در
+-- بخش «توابع کمکی نقش» تعریف می‌شوند، چون PostgreSQL بدنه توابع SQL را
+-- هنگام ساخت بررسی می‌کند و جدول باید از قبل وجود داشته باشد.
+
+-- ============================================================================
+-- ۱) جدول‌ها
+-- ============================================================================
+
+-- ---------- افراد و تنظیمات ----------
+
+create table public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  full_name text not null default '',
+  role text not null default 'cashier'
+    check (role in ('admin', 'manager', 'cashier', 'barista')),
+  phone text,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- توابع کمکی نقش (بعد از ساخت جدول profiles)
+
 -- نقش کاربر جاری از روی پروفایل (کاربر غیرفعال یا بدون ورود = 'none')
 -- SECURITY DEFINER تا خواندن profiles داخل خودش گرفتار RLS نشود.
 create or replace function public.current_app_role()
@@ -66,23 +89,6 @@ set search_path = ''
 as $$
   select public.current_app_role() in ('admin', 'manager', 'cashier', 'barista');
 $$;
-
--- ============================================================================
--- ۱) جدول‌ها
--- ============================================================================
-
--- ---------- افراد و تنظیمات ----------
-
-create table public.profiles (
-  id uuid primary key references auth.users (id) on delete cascade,
-  full_name text not null default '',
-  role text not null default 'cashier'
-    check (role in ('admin', 'manager', 'cashier', 'barista')),
-  phone text,
-  is_active boolean not null default true,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
 
 -- تنظیمات کافه: فقط یک ردیف مجاز است (id همیشه true)
 create table public.settings (

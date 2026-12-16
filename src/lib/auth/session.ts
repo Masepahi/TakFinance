@@ -69,10 +69,15 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
       isActive: true,
     };
   } catch (error) {
-    console.error(
-      "getCurrentUser failed:",
-      error instanceof Error ? error.message : "unknown error",
-    );
+    const message = error instanceof Error ? error.message : String(error);
+
+    // خطای «prerender» در Next.js یک سیگنال کنترلی برای معلق‌کردن بخش داینامیک
+    // است، نه خطای واقعی؛ باید دوباره پرتاب شود تا Next خودش آن را مدیریت کند.
+    if (message.includes("prerendering")) {
+      throw error;
+    }
+
+    console.error("getCurrentUser failed:", message || "unknown error");
     return null;
   }
 });

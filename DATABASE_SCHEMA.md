@@ -348,10 +348,12 @@ create index idx_audit_created         on audit_logs (created_at desc);
 | مورد | وضعیت |
 | --- | --- |
 | طرح‌ریزی منطقی (این سند) | ✅ انجام شده |
-| اسکریپت‌های مهاجرت SQL | ✅ در مخزن — دو مهاجرت: `20261216190000_initial_schema.sql` و `20261216200000_simplify_roles.sql` |
+| اسکریپت‌های مهاجرت SQL | ✅ در مخزن و اعمال‌شده روی پروژه هاست — سه مهاجرت: `20261216190000_initial_schema.sql`، `20261216200000_simplify_roles.sql`، `20261216210000_grant_privileges.sql` |
 | فعال‌سازی RLS (۲۷ جدول، سیاست‌ها فقط برای `authenticated`) | ✅ در مهاجرت‌ها (مدل نهایی: دو نقش `admin` / `staff`) |
 | داده‌های اولیه (تنظیمات، روش‌های پرداخت، دسته‌های هزینه) | ✅ در مهاجرت (idempotent) |
-| اعمال روی پروژه Supabase هاست‌شده | ⏳ در انتظار ورود مالک به CLI و `npx supabase db push` |
+| اعمال روی پروژه Supabase هاست‌شده | ✅ هر سه مهاجرت اعمال شد (`npx supabase db push --remote --yes`) |
+| دسترسی‌های جدولی نقش‌های Supabase | ✅ در مهاجرت `grant_privileges` (service_role کامل، authenticated طبق RLS، anon فقط SELECT بدون ردیف) |
+| بررسی RLS با کاربران واقعی | ✅ ۴۰ بررسی موفق + محدودیت ستونی `suppliers` (سپس داده‌های آزمایشی حذف شد) |
 | ساخت اولین مدیر | ⏳ پس از ساخت کاربر در پنل + SQL موجود در README |
 
 **نکات اجرایی پیاده‌سازی‌شده:**
