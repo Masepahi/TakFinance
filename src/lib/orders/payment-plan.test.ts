@@ -86,3 +86,43 @@ describe("idempotency پرداخت چندردیفی — قرارداد Migration
     expect(fn).toContain("raise exception 'جمع پرداخت‌ها بیشتر از مبلغ سفارش است'");
   });
 });
+
+describe("بررسی مالکیت توکن در برخورد هم‌زمان — قرارداد Migration مکمل", () => {
+  // مهاجرت قبلی (20261217170000) نباید تغییر کرده باشد؛ اصلاح در فایل مکمل است
+  const fixPath = path.join(
+    process.cwd(),
+    "supabase/migrations/20261217180000_payment_request_owner_check.sql",
+  );
+  const fixSql = readFileSync(fixPath, "utf8").toLowerCase();
+  const fixFn = fixSql.slice(fixSql.indexOf("create or replace function public.add_order_payment"));
+
+  it("پس از v_claimed is null مالکیت توکن از order_payment_requests خوانده می‌شود", () => {
+    const branch = fixFn.slice(fixFn.indexOf("if v_claimed is null then"));
+    expect(branch).toMatch(
+      /select order_id into v_existing_order\s+from public\.order_payment_requests\s+where client_token = p_client_token;/,
+    );
+  });
+
+  it("اگر order_id متفاوت باشد exception صادر می‌شود و اگر یکی باشد بدون تغییر return می‌کند", () => {
+    const branch = fixFn.slice(fixFn.indexOf("if v_claimed is null then"));
+    const conflictIdx = branch.indexOf("if v_existing_order <> p_order_id then");
+    const raiseIdx = branch.indexOf("raise exception 'کلید درخواست پرداخت متعلق به سفارش دیگری است'");
+    const returnIdx = branch.indexOf("return;");
+    expect(conflictIdx).toBeGreaterThan(-1);
+    expect(raiseIdx).toBeGreaterThan(conflictIdx);
+    expect(returnIdx).toBeGreaterThan(raiseIdx);
+  });
+
+  it("مسیر خطای خالی‌بودن رکورد توکن (برگشت تراکنش هم‌زمان) هم مدیریت شده است", () => {
+    const branch = fixFn.slice(fixFn.indexOf("if v_claimed is null then"));
+    expect(branch).toContain("if v_existing_order is null then");
+    expect(branch).toContain("raise exception 'ثبت درخواست پرداخت ناموفق بود؛ لطفاً دوباره تلاش کنید'");
+  });
+
+  it("پرداخت‌ها فقط پس از تثبیت مالکیت توکن درج می‌شوند (اتمیک)", () => {
+    expect(fixFn.indexOf("order_payment_requests")).toBeLessThan(
+      fixFn.indexOf("insert into public.order_payments"),
+    );
+    expect(fixFn).toContain("raise exception 'جمع پرداخت‌ها بیشتر از مبلغ سفارش است'");
+  });
+});

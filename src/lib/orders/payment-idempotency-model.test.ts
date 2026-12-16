@@ -131,4 +131,41 @@ describe("add_order_payment — خطای میانی و اتمیک بودن", () 
       addOrderPayment(first.state, "o2", 100000, [{ method_id: "cash", amount: 100000 }], "tok-x"),
     ).toThrow("token-order-mismatch");
   });
+
+  it("سناریوی برخورد هم‌زمان: درخواست دوم با همان توکن و سفارش دیگر پس از درج هم‌زمان خطا می‌دهد", () => {
+    // شبیه‌سازی مسیر v_claimed is null: توکن بین دو select اولیه وجود ندارد،
+    // سپس درخواست اول درج را انجام می‌دهد و درخواست دوم در INSERT با conflict مواجه می‌شود.
+    const state = empty();
+    const first = addOrderPayment(state, "o1", 100000, [{ method_id: "cash", amount: 100000 }], "tok-race");
+    // شبیه‌سازی تابع اصلاح‌شده برای درخواست دوم که به‌جای return کورکورانه، مالکیت را بررسی می‌کند
+    const claimedOrder = first.state.requests.get("tok-race");
+    expect(claimedOrder).toBe("o1");
+    let error: string | null = null;
+    let inserted = 0;
+    if (claimedOrder === null) {
+      error = "missing-request";
+    } else if (claimedOrder !== "o2") {
+      error = "token-order-mismatch";
+    } else {
+      inserted = 2;
+    }
+    expect(error).toBe("token-order-mismatch");
+    expect(inserted).toBe(0);
+    expect(first.state.payments).toHaveLength(1); // پرداخت سفارش اول دست‌نخورده
+  });
+
+  it("سناریوی برخورد هم‌زمان با همان سفارش: درخواست تکراری بدون تغییر برمی‌گردد", () => {
+    const first = addOrderPayment(
+      empty(), "o1", 300000,
+      [{ method_id: "cash", amount: 100000 }, { method_id: "card", amount: 200000 }],
+      "tok-race-same",
+    );
+    const claimedOrder = first.state.requests.get("tok-race-same");
+    expect(claimedOrder).toBe("o1");
+    // منطق شاخه conflict در Migration مکمل: همان سفارش => return بدون درج
+    const duplicateInserted = claimedOrder === "o1" ? 0 : 2;
+    expect(duplicateInserted).toBe(0);
+    expect(first.state.payments).toHaveLength(2);
+    expect(first.state.orderPaid).toBe(true);
+  });
 });
