@@ -99,11 +99,12 @@ describe("نقشه راه پروژه", () => {
     ]);
   });
 
-  it("دقیقاً یک مرحله انجام‌شده و یک مرحله بعدی داریم", () => {
-    expect(roadmap.filter((m) => m.status === "done")).toHaveLength(1);
+  it("دقیقاً دو مرحله انجام‌شده (M0 و M1) و یک مرحله بعدی داریم", () => {
+    expect(roadmap.filter((m) => m.status === "done")).toHaveLength(2);
     expect(roadmap.filter((m) => m.status === "next")).toHaveLength(1);
     expect(roadmap[0].status).toBe("done");
-    expect(roadmap[1].status).toBe("next");
+    expect(roadmap[1].status).toBe("done");
+    expect(roadmap[2].status).toBe("next");
   });
 
   it("برچسب هر وضعیت فارسی است", () => {
@@ -120,9 +121,19 @@ describe("نقشه راه پروژه", () => {
 });
 
 describe("وضعیت پیاده‌سازی", () => {
-  it("در پایان M0 فقط صفحه سلامت سیستم آماده است", () => {
+  it("در پایان M1 صفحه‌های کاربران، تنظیمات و سلامت سیستم آماده‌اند", () => {
     const ready = allNavItems.filter((item) => item.status === "ready");
-    expect(ready.map((item) => item.href)).toEqual(["/health"]);
+    expect(ready.map((item) => item.href)).toEqual([
+      "/users",
+      "/settings",
+      "/health",
+    ]);
+  });
+
+  it("صفحه‌های آماده واقعی هستند، نه جای‌نگهدار", () => {
+    for (const item of allNavItems.filter((entry) => entry.status === "ready")) {
+      expect(item.highlights.length, item.href).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it("صفحه داشبورد هنوز در مرحله M6 است", () => {

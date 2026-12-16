@@ -22,13 +22,13 @@ export const roadmap: RoadmapMilestone[] = [
   {
     id: "M1",
     title: "پایگاه داده و ورود کاربران",
-    status: "next",
-    summary: "اسکیما و مهاجرت‌ها، ورود با Supabase، نقش‌ها و سیاست‌های RLS",
+    status: "done",
+    summary: "اسکیمای کامل با RLS، ورود با Supabase، نقش‌ها، مدیریت کاربران و تنظیمات",
   },
   {
     id: "M2",
     title: "محصولات، مواد اولیه و دستور پخت",
-    status: "planned",
+    status: "next",
     summary: "مدیریت منو، بهای تمام‌شده خودکار و سیستم افزودنی‌ها",
   },
   {

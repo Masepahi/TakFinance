@@ -44,6 +44,7 @@ $routes = @(
   @{ Path = "/users";        Marker = "کاربران و دسترسی‌ها" }
   @{ Path = "/settings";     Marker = "تنظیمات" }
   @{ Path = "/health";       Marker = "سلامت سیستم" }
+  @{ Path = "/login";        Marker = "ورود به" }
   @{ Path = "/no-such-page"; Marker = "صفحه پیدا نشد"; ExpectedStatus = 404 }
   @{ Path = "/manifest.json"; Marker = "تاک‌یارد"; NoRtlCheck = $true }
   @{ Path = "/icon.svg";      Marker = "svg"; NoRtlCheck = $true }

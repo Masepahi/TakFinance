@@ -4,7 +4,11 @@
  */
 
 import "server-only";
-import { getPublicConfigStatus } from "@/lib/env";
+import {
+  SUPABASE_ANON_KEY,
+  SUPABASE_URL,
+  getPublicConfigStatus,
+} from "@/lib/env";
 import { getServerConfigStatus } from "@/lib/env.server";
 
 export type CheckStatus = "ok" | "warning" | "error" | "unknown";
@@ -77,6 +81,78 @@ async function checkSupabaseReachable(url: string): Promise<SystemCheck> {
   }
 }
 
+/**
+ * بررسی اینکه کلید anon پذیرفته می‌شود و جدول‌های مهاجرت ساخته شده‌اند.
+ * هدر apikey فقط در همین درخواست سمت سرور استفاده می‌شود و هرگز به مرورگر نمی‌رود.
+ * پاسخ‌ها فقط به‌صورت کد وضعیت گزارش می‌شوند (هیچ کلیدی چاپ نمی‌شود).
+ */
+export async function checkSchemaApplied(
+  url: string,
+  anonKey: string,
+): Promise<SystemCheck> {
+  const base = { id: "supabase-schema", label: "اتصال پایگاه داده و اسکیما" };
+
+  if (!url || !anonKey) {
+    return {
+      ...base,
+      status: "unknown",
+      detail: "پیکربندی نشده است — پس از ثبت URL و کلید anon فعال می‌شود.",
+    };
+  }
+
+  try {
+    const response = await fetch(
+      `${url.replace(/\/$/, "")}/rest/v1/profiles?select=id&limit=1`,
+      {
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${anonKey}`,
+        },
+        signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+        cache: "no-store",
+      },
+    );
+
+    if (response.ok) {
+      return {
+        ...base,
+        status: "ok",
+        detail: "کلید anon پذیرفته شد و جدول‌های برنامه در دسترس‌اند.",
+      };
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      return {
+        ...base,
+        status: "error",
+        detail: `کلید anon نامعتبر است یا رد شد (کد ${response.status}).`,
+      };
+    }
+
+    if (response.status === 404) {
+      return {
+        ...base,
+        status: "warning",
+        detail:
+          "کلید معتبر است اما جدول‌ها هنوز ساخته نشده‌اند. مهاجرت‌ها را با دستور npx supabase db push اجرا کنید.",
+      };
+    }
+
+    return {
+      ...base,
+      status: "warning",
+      detail: `پاسخ غیرمنتظره از پایگاه داده (کد ${response.status}).`,
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      ...base,
+      status: "error",
+      detail: `اتصال به پایگاه داده برقرار نشد (${message}).`,
+    };
+  }
+}
+
 /** اجرای همه بررسی‌های سلامت. */
 export async function runSystemChecks(): Promise<SystemCheck[]> {
   const pub = getPublicConfigStatus();
@@ -126,10 +202,15 @@ export async function runSystemChecks(): Promise<SystemCheck[]> {
       };
 
   const reachability = await checkSupabaseReachable(
-    pub.supabaseUrlConfigured ? process.env.NEXT_PUBLIC_SUPABASE_URL ?? "" : "",
+    pub.supabaseUrlConfigured ? SUPABASE_URL : "",
   );
 
-  return [urlCheck, anonCheck, serviceRoleCheck, reachability];
+  const schemaCheck = await checkSchemaApplied(
+    pub.supabaseReady ? SUPABASE_URL : "",
+    pub.supabaseReady ? SUPABASE_ANON_KEY : "",
+  );
+
+  return [urlCheck, anonCheck, serviceRoleCheck, reachability, schemaCheck];
 }
 
 /** جمع‌بندی وضعیت کلی از روی بررسی‌ها. */

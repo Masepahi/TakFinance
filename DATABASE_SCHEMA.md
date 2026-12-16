@@ -1,7 +1,9 @@
 # طرح‌ریزی پایگاه داده (DATABASE_SCHEMA)
 
 > کافه تاک‌یارد — طراحی پایگاه داده Supabase (PostgreSQL)
-> **وضعیت: طرح‌ریزی شده — اجرای مهاجرت‌ها در مرحله M1.**
+> **وضعیت: در مرحله M1 پیاده‌سازی شد** — فایل مهاجرت
+> `supabase/migrations/20261216190000_initial_schema.sql` در مخزن است و با
+> `npx supabase db push` روی پروژه Supabase اعمال می‌شود. این سند با اسکریپت واقعی هم‌راستاست.
 > همه جدول‌ها در همان ابتدا با Row Level Security (RLS) ساخته می‌شوند.
 
 ---
@@ -57,9 +59,9 @@
 
 | ستون | نوع | توضیح |
 | --- | --- | --- |
-| id | uuid PK | |
+| id | boolean PK | همیشه `true` — تضمین تک‌ردیفی بودن |
 | cafe_name | text | نام کافه |
-| currency | text | همیشه `IRR` معادل تومان |
+| currency | text | همیشه `IRT` (تومان) |
 | timezone | text | پیش‌فرض `Asia/Tehran` |
 | low_stock_alert | boolean | فعال بودن اعلان کمبود |
 | extra | jsonb | تنظیمات آینده بدون تغییر اسکیما |
@@ -189,7 +191,7 @@
 | subtotal | NUMERIC(14,2) | جمع قبل از تخفیف |
 | discount_amount | NUMERIC(14,2) | |
 | discount_reason | text | |
-| total | NUMERIC(14,2) | |
+| total | NUMERIC(14,2) | تولیدشده: `greatest(subtotal − discount_amount, 0)` |
 | note | text | |
 | placed_at | timestamptz | لحظه ثبت |
 | paid_at | timestamptz | |
@@ -205,7 +207,7 @@
 | quantity | int | |
 | unit_price | NUMERIC(14,2) | ★ قیمت فروش لحظه ثبت |
 | unit_cost | NUMERIC(14,2) | ★ بهای تمام‌شده لحظه ثبت |
-| line_total | NUMERIC(14,2) | |
+| line_total | NUMERIC(14,2) | تولیدشده: `quantity × unit_price` |
 | note | text | (بدون شیر، کم شکر...) |
 | snapshot_at | timestamptz | |
 
@@ -233,7 +235,7 @@
 | category | text | `mistake` / `spoiled` / `expired` / `spilled` / `staff` / `other` |
 | quantity | NUMERIC(14,3) | |
 | unit_cost | NUMERIC(14,4) | بهای لحظه ثبت |
-| estimated_cost | NUMERIC(14,2) | quantity × unit_cost |
+| estimated_cost | NUMERIC(14,2) | تولیدشده: `round(quantity × unit_cost, 2)` |
 | reason | text | توضیح اجباری |
 | recorded_by | uuid FK | |
 | occurred_at | timestamptz | |
@@ -293,7 +295,7 @@ profiles ──< audit_logs
 
 | جدول | مدیر/سرپرست | صندوق‌دار | گارسون |
 | --- | --- | --- | --- |
-| profiles | خواندن همه، نوشتن خودش | خواندن خودش | خواندن خودش |
+| profiles | خواندن همه؛ ویرایش فقط مدیر | خواندن خودش | خواندن خودش |
 | products, categories, recipes | کامل | خواندن | خواندن |
 | orders, order_* | کامل | نوشتن + خواندن | خواندن سفارش‌های خودش |
 | inventory_*, purchases | کامل | خواندن | خواندن |
@@ -325,9 +327,22 @@ create index idx_audit_created         on audit_logs (created_at desc);
 | مورد | وضعیت |
 | --- | --- |
 | طرح‌ریزی منطقی (این سند) | ✅ انجام شده |
-| اسکریپت‌های مهاجرت SQL | ⏳ M1 |
-| فعال‌سازی RLS | ⏳ M1 |
-| داده‌های اولیه (دسته‌ها، روش‌های پرداخت) | ⏳ M1 |
+| اسکریپت‌های مهاجرت SQL | ✅ در مخزن — آماده اعمال روی پروژه هاست |
+| فعال‌سازی RLS (۲۷ جدول، سیاست‌ها فقط برای `authenticated`) | ✅ در مهاجرت |
+| داده‌های اولیه (تنظیمات، روش‌های پرداخت، دسته‌های هزینه) | ✅ در مهاجرت (idempotent) |
+| اعمال روی پروژه Supabase هاست‌شده | ⏳ در انتظار ورود مالک به CLI و `npx supabase db push` |
+| ساخت اولین مدیر | ⏳ پس از ساخت کاربر در پنل + SQL موجود در README |
 
-> هنگام اجرا در M1، هر تغییر طرح با افزودن مهاجرت جدید اعمال می‌شود؛
-> مهاجرت‌های قبلی هرگز ویرایش نمی‌شوند (تاریخچه تمیز).
+**نکات اجرایی پیاده‌سازی‌شده:**
+
+- توابع کمکی: `current_app_role`، `is_admin`، `is_manager_or_admin`،
+  `is_active_staff` (همه `SECURITY DEFINER` با `search_path = ''`)
+- تریگرها: `handle_new_user` (ساخت پروفایل)، `log_product_price_change`
+  (تاریخچه قیمت)، `set_updated_at` و تابع `log_audit` برای ممیزی
+- جدول‌های فقط‌افزودنی: `audit_logs`، `inventory_movements`،
+  `product_price_history` (هیچ سیاست update/delete ندارند؛ آزمون ساختاری تضمین می‌کند)
+- اولین کاربر: پس از ساخت در پنل Supabase، با SQL موجود در README نقش `admin` می‌گیرد
+  (کاربران بعدی از صفحه `/users` توسط مدیر ساخته می‌شوند)
+
+> هر تغییر طرح در آینده با افزودن مهاجرت جدید (`npx supabase migration new <name>`)
+> اعمال می‌شود؛ مهاجرت‌های قبلی هرگز ویرایش نمی‌شوند (تاریخچه تمیز).

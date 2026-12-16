@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Menu, X } from "lucide-react";
 import { navGroups, primaryMobileNavItems, type NavItem } from "@/lib/navigation";
 import { BrandMark } from "./brand";
@@ -12,10 +12,12 @@ import { isActivePath } from "./sidebar";
  * ناوبری موبایل: نوار پایین برای چهار مقصد پرکاربرد + دکمه «بیشتر»
  * که یک کشوی کامل با همه ماژول‌ها باز می‌کند.
  *
- * چرا نوار پاییت؟ ثبت سفارش و انبار پرتکرارترین کارهای صندوق‌دار و گارسون‌اند
+ * چرا نوار پایین؟ ثبت سفارش و انبار پرتکرارترین کارهای صندوق‌دار و گارسون‌اند
  * و باید در یک ضربه در دسترس باشند.
+ *
+ * `footer` از layout می‌آید (جعبه کاربر و خروج از حساب) و پایین کشو نمایش داده می‌شود.
  */
-export function MobileNav() {
+export function MobileNav({ footer }: { footer?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
 
@@ -109,6 +111,10 @@ export function MobileNav() {
                 ))}
               </div>
             </nav>
+
+            {footer ? (
+              <div className="shrink-0 border-t border-border px-4 py-3">{footer}</div>
+            ) : null}
           </div>
         </div>
       ) : null}
