@@ -1,7 +1,7 @@
 "use server";
 
 /**
- * Server Actions تنظیمات کافه — فقط مدیر و سرپرست.
+ * Server Actions تنظیمات کافه — فقط مدیر سیستم.
  * کنترل دسترسی در سرور + RLS (سیاست‌های settings و payment_methods) روی هم.
  */
 

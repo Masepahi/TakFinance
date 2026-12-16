@@ -3,11 +3,15 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   MODULE_COUNT,
+  STAFF_ALLOWED_HREFS,
   allNavItems,
+  canRoleAccessHref,
   moduleNavItems,
   navGroups,
   primaryMobileNavItems,
+  primaryMobileNavItemsFor,
   requireNavItem,
+  visibleNavGroups,
 } from "./navigation";
 import { roadmap, STATUS_LABELS } from "./roadmap";
 
@@ -116,6 +120,73 @@ describe("نقشه راه پروژه", () => {
   it("هر مرحله خلاصه فارسی دارد", () => {
     for (const milestone of roadmap) {
       expect(milestone.summary.trim().length).toBeGreaterThan(10);
+    }
+  });
+});
+
+describe("ناوبری — محدودسازی بر اساس نقش", () => {
+  it("مدیر همه ۱۴ آیتم منو را می‌بیند", () => {
+    const adminItems = visibleNavGroups("admin").flatMap((g) => g.items);
+    expect(adminItems).toHaveLength(allNavItems.length);
+  });
+
+  it("کارمند فقط «ثبت سفارش» و «خرید و تأمین‌کنندگان» را می‌بیند", () => {
+    const staffItems = visibleNavGroups("staff").flatMap((g) => g.items);
+    expect(staffItems.map((item) => item.href).sort()).toEqual(
+      [...STAFF_ALLOWED_HREFS].sort(),
+    );
+  });
+
+  it("کارمند به هیچ ماژول دیگری دسترسی ندارد", () => {
+    for (const href of [
+      "/",
+      "/inventory",
+      "/waste",
+      "/products",
+      "/recipes",
+      "/expenses",
+      "/analytics",
+      "/break-even",
+      "/backups",
+      "/users",
+      "/settings",
+      "/health",
+    ]) {
+      expect(canRoleAccessHref("staff", href), href).toBe(false);
+    }
+  });
+
+  it("مدیر به همه مسیرهای منو دسترسی دارد", () => {
+    for (const item of allNavItems) {
+      expect(canRoleAccessHref("admin", item.href), item.href).toBe(true);
+    }
+  });
+
+  it("حالت بدون پیکربندی (null) همه منو را نشان می‌دهد و مهمان (guest) هیچ‌چیز", () => {
+    expect(
+      visibleNavGroups(null).flatMap((g) => g.items).length,
+    ).toBe(allNavItems.length);
+    expect(visibleNavGroups("guest")).toEqual([]);
+  });
+
+  it("نوار پایین موبایل برای کارمند دو مقصد سفارش و خرید دارد", () => {
+    expect(primaryMobileNavItemsFor("admin").map((i) => i.href)).toEqual([
+      "/",
+      "/orders",
+      "/inventory",
+      "/analytics",
+    ]);
+    expect(primaryMobileNavItemsFor("staff").map((i) => i.href)).toEqual([
+      "/orders",
+      "/purchases",
+    ]);
+    expect(primaryMobileNavItemsFor("guest")).toEqual([]);
+    expect(primaryMobileNavItemsFor(null)).toEqual(primaryMobileNavItems);
+  });
+
+  it("همه گروه‌های منوی کارمند حداقل یک آیتم نمایش‌دادنی دارند", () => {
+    for (const group of visibleNavGroups("staff")) {
+      expect(group.items.length).toBeGreaterThan(0);
     }
   });
 });

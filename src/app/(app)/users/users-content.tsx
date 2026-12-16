@@ -213,7 +213,7 @@ export async function UsersContent({
             </thead>
             <tbody>
               {profiles.map((profile) => {
-                const role: Role = isRole(profile.role) ? profile.role : "cashier";
+                const role: Role = isRole(profile.role) ? profile.role : "staff";
                 const isActive = profile.is_active === true;
                 const isSelf = profile.id === user.id;
                 const email = emailById.get(profile.id);

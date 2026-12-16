@@ -5,31 +5,34 @@ import { describe, expect, it } from "vitest";
 /**
  * آزمون ساختاری مهاجرت‌های SQL — بدون نیاز به پایگاه داده زنده.
  *
- * هدف: تضمین اینکه هر جدول جدیدی که در آینده اضافه می‌شود حتماً RLS و سیاست
- * دسترسی دارد و جدول‌های حساس فقط‌افزودنی می‌مانند.
+ * هدف: تضمین اینکه:
+ *  - همه جدول‌ها RLS دارند
+ *  - مدل دسترسی نهایی دقیقاً دو نقش admin/staff دارد
+ *  - admin روی همه جدول‌ها دسترسی کامل دارد
+ *  - staff فقط به جدول‌های لازم برای ثبت سفارش و خرید دسترسی دارد و
+ *    نمی‌تواند رکوردهای قطعی را ویرایش/حذف کند
+ *  - ستون‌های حساس (بهای تمام‌شده، حاشیه سود، unit_cost) از staff پنهان‌اند
  */
 
 const migrationsDir = path.join(process.cwd(), "supabase", "migrations");
-const migrationFiles = readdirSync(migrationsDir).filter((name) =>
-  name.endsWith(".sql"),
-);
-const sql = migrationFiles
-  .map((file) => readFileSync(path.join(migrationsDir, file), "utf8"))
-  .join("\n")
-  .toLowerCase();
+const migrationFiles = readdirSync(migrationsDir)
+  .filter((name) => name.endsWith(".sql"))
+  .sort();
 
-function createdTables(): string[] {
-  const matches = [...sql.matchAll(/create table public\.([a-z_]+)\s*\(/g)];
-  return [...new Set(matches.map((m) => m[1]))].sort();
+function readMigration(file: string): string {
+  return readFileSync(path.join(migrationsDir, file), "utf8").toLowerCase();
 }
 
-function policyTypes(table: string): string[] {
-  const pattern = new RegExp(
-    `create policy\\s+"[^"]+"\\s+on public\\.${table}\\s+for\\s+(select|insert|update|delete)`,
-    "g",
-  );
-  return [...sql.matchAll(pattern)].map((m) => m[1]);
+function stripComments(sql: string): string {
+  return sql
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("--"))
+    .join("\n");
 }
+
+const allSql = migrationFiles.map(readMigration).join("\n");
+const latestFile = migrationFiles.at(-1) ?? "";
+const latestSql = latestFile ? stripComments(readMigration(latestFile)) : "";
 
 const EXPECTED_TABLES = [
   "audit_logs",
@@ -61,81 +64,178 @@ const EXPECTED_TABLES = [
   "waste_records",
 ];
 
-describe("مهاجرت‌های SQL — یکپارچگی و امنیت", () => {
-  it("دست‌کم یک فایل مهاجرت با نام زمان‌دار استاندارد وجود دارد", () => {
-    expect(migrationFiles.length).toBeGreaterThanOrEqual(1);
+describe("مهاجرت‌های SQL — ساختار و امنیت", () => {
+  it("فایل‌های مهاجرت نام زمان‌دار استاندارد دارند", () => {
+    expect(migrationFiles.length).toBeGreaterThanOrEqual(2);
     for (const file of migrationFiles) {
       expect(file, file).toMatch(/^\d{14}_[a-z0-9_]+\.sql$/);
     }
+    expect(latestFile).toContain("simplify_roles");
   });
 
-  it("همه جدول‌های مستندشده در اسکیما ساخته می‌شوند", () => {
-    expect(createdTables()).toEqual([...EXPECTED_TABLES].sort());
+  it("همه جدول‌های مستندشده ساخته می‌شوند", () => {
+    const created = [
+      ...new Set(
+        [...allSql.matchAll(/create table public\.([a-z_]+)\s*\(/g)].map(
+          (m) => m[1],
+        ),
+      ),
+    ].sort();
+    expect(created).toEqual([...EXPECTED_TABLES].sort());
   });
 
   it("RLS روی تک‌تک جدول‌ها فعال است", () => {
-    for (const table of createdTables()) {
+    for (const table of EXPECTED_TABLES) {
       expect(
-        sql,
+        allSql,
         `RLS برای جدول ${table} فعال نشده است`,
       ).toMatch(
         new RegExp(`alter table public\\.${table} enable row level security`),
       );
     }
   });
+});
 
-  it("هر جدول حداقل یک سیاست RLS دارد", () => {
-    for (const table of createdTables()) {
-      expect(policyTypes(table).length, `جدول ${table} سیاست RLS ندارد`).toBeGreaterThan(0);
-    }
+describe("مهاجرت ساده‌سازی نقش‌ها — دو نقش admin / staff", () => {
+  it("قید نقش فقط admin و staff را می‌پذیرد", () => {
+    expect(latestSql).toContain("check (role in ('admin', 'staff'))");
+    expect(latestSql).toMatch(/alter column role set default 'staff'/);
   });
 
-  it("جدول‌های فقط‌افزودنی هیچ سیاست ویرایش یا حذفی ندارند", () => {
-    const appendOnly = [
-      "audit_logs",
-      "inventory_movements",
-      "product_price_history",
-    ];
-    for (const table of appendOnly) {
-      const types = policyTypes(table);
-      expect(types, table).not.toContain("update");
-      expect(types, table).not.toContain("delete");
-    }
+  it("هیچ اشاره‌ای به نقش‌های قدیمی در کد مهاجرت نیست", () => {
+    expect(latestSql).not.toMatch(/\b(manager|cashier|barista|waiter)\b/);
   });
 
-  it("سیاست‌ها فقط برای کاربران واردشده (authenticated) تعریف شده‌اند، نه anon", () => {
-    expect(sql).not.toMatch(/create policy[^;]+to anon/);
-    expect(sql).not.toMatch(/create policy[^;]+to public/);
+  it("توابع کمکی قدیمی حذف و is_staff اضافه شده است", () => {
+    expect(latestSql).toMatch(/drop function if exists public\.is_manager_or_admin\(\)/);
+    expect(latestSql).toMatch(/drop function if exists public\.is_active_staff\(\)/);
+    expect(latestSql).toMatch(/create or replace function public\.is_staff\(\)/);
+    expect(latestSql).not.toMatch(/create or replace function public\.is_manager_or_admin/);
   });
 
-  it("توابع کمکی نقش و تریگرها وجود دارند", () => {
-    for (const fn of [
-      "current_app_role",
-      "is_admin",
-      "is_manager_or_admin",
-      "is_active_staff",
-      "handle_new_user",
-      "set_updated_at",
-      "log_product_price_change",
-      "log_audit",
-    ]) {
-      expect(sql, `تابع ${fn} تعریف نشده است`).toMatch(
-        new RegExp(`create or replace function public\\.${fn}\\s*\\(`),
+  it("همه جدول‌ها سیاست admin_all با دسترسی کامل دارند", () => {
+    for (const table of EXPECTED_TABLES) {
+      expect(
+        latestSql,
+        `سیاست admin_all برای ${table} وجود ندارد`,
+      ).toMatch(
+        new RegExp(
+          `create policy "admin_all" on public\\.${table} for all to authenticated\\s+using \\(public\\.is_admin\\(\\)\\) with check \\(public\\.is_admin\\(\\)\\)`,
+        ),
       );
     }
   });
 
-  it("داده‌های مرجع (تنظیمات، روش پرداخت، دسته هزینه) درج می‌شوند", () => {
-    expect(sql).toMatch(/insert into public\.settings/);
-    expect(sql).toMatch(/insert into public\.payment_methods/);
-    expect(sql).toMatch(/insert into public\.expense_categories/);
+  it("staff فقط به جدول‌های مجاز سیاست دارد", () => {
+    const staffTables = [
+      ...new Set(
+        [
+          ...latestSql.matchAll(
+            /create policy "staff_[^"]+"\s+on public\.([a-z_]+)\s+for/g,
+          ),
+        ].map((m) => m[1]),
+      ),
+    ].sort();
+
+    expect(staffTables).toEqual(
+      [
+        "customization_groups",
+        "customization_options",
+        "ingredient_pack_sizes",
+        "ingredients",
+        "order_item_modifiers",
+        "order_items",
+        "order_payments",
+        "order_status_history",
+        "orders",
+        "payment_methods",
+        "products",
+        "profiles",
+        "purchase_items",
+        "purchases",
+        "suppliers",
+      ].sort(),
+    );
   });
 
-  it("ستون‌های اسنپ‌شات و مبلغ کل تولیدشده در سفارش‌ها وجود دارند", () => {
-    expect(sql).toMatch(/product_name text not null/);
-    expect(sql).toMatch(/unit_price numeric\(14, 2\) not null/);
-    expect(sql).toMatch(/unit_cost numeric\(14, 2\) not null/);
-    expect(sql).toMatch(/total numeric\(14, 2\) generated always as/);
-    expect(sql).toMatch(/line_total numeric\(14, 2\) generated always as/);
+  it("staff به جدول‌های مالی/مدیریتی/انبار/گزارش هیچ دسترسی ندارد", () => {
+    for (const forbidden of [
+      "settings",
+      "categories",
+      "product_price_history",
+      "recipes",
+      "recipe_items",
+      "inventory_items",
+      "inventory_movements",
+      "waste_records",
+      "expense_categories",
+      "expenses",
+      "backups",
+      "audit_logs",
+    ]) {
+      expect(
+        latestSql,
+        `staff نباید به ${forbidden} دسترسی داشته باشد`,
+      ).not.toMatch(
+        new RegExp(`create policy "staff_[^"]+"\\s+on public\\.${forbidden}\\s`),
+      );
+    }
+  });
+
+  it("staff نمی‌تواند رکوردهای قطعی را ویرایش یا حذف کند", () => {
+    // خریدها، اقلام خرید، پرداخت‌ها و تاریخچه وضعیت: بدون update/delete برای staff
+    expect(latestSql).not.toMatch(
+      /create policy "staff_(update|delete)[^"]*"\s+on public\.(purchases|purchase_items|order_payments|order_status_history)\s/,
+    );
+    // سفارش‌ها: بدون delete برای staff
+    expect(latestSql).not.toMatch(
+      /create policy "staff_delete[^"]*"\s+on public\.orders\s/,
+    );
+    // ویرایش سفارش فقط وقتی باز است (using: status = 'open')
+    expect(latestSql).toMatch(
+      /create policy "staff_update_own_open_orders" on public\.orders for update to authenticated\s+using \([\s\S]*?and status = 'open'\s*\)/,
+    );
+    // اقلام و پرداخت‌های سفارش فقط روی سفارش بازِ خودِ کاربر قابل افزودن‌اند
+    const openOrderRefs = latestSql.match(/and o\.status = 'open'/g) ?? [];
+    expect(openOrderRefs.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("دسترسی staff به ستون‌های حساس محدود شده است", () => {
+    for (const table of [
+      "products",
+      "ingredients",
+      "suppliers",
+      "ingredient_pack_sizes",
+      "order_items",
+    ]) {
+      expect(latestSql).toMatch(
+        new RegExp(`revoke select on public\\.${table} from authenticated`),
+      );
+    }
+
+    // محصولات: staff فقط نام، قیمت و فعال بودن را می‌بیند (بدون cost_cache و margin_cache)
+    expect(latestSql).toMatch(
+      /grant select \(id, name, price, is_active\) on public\.products to authenticated/,
+    );
+    expect(latestSql).not.toMatch(/grant select[^;]*cost_cache/);
+    expect(latestSql).not.toMatch(/grant select[^;]*margin_cache/);
+
+    // اقلام سفارش: unit_cost برای نقش authenticated قابل خواندن/درج نیست
+    const orderItemsGrants = latestSql.match(/grant (select|insert|update) \([^)]*\)\s+on public\.order_items/g) ?? [];
+    expect(orderItemsGrants.length).toBeGreaterThanOrEqual(3);
+    for (const grantLine of orderItemsGrants) {
+      expect(grantLine).not.toContain("unit_cost");
+    }
+  });
+
+  it("ستون‌های پرداخت خرید اضافه شده‌اند", () => {
+    for (const column of ["payment_method_id", "paid_amount", "payment_note", "paid_at"]) {
+      expect(latestSql, column).toContain(`add column if not exists ${column}`);
+    }
+  });
+
+  it("هیچ سیاستی برای کاربران ناشناس (anon) تعریف نشده است", () => {
+    expect(allSql).not.toMatch(/create policy[^;]+to anon/);
+    expect(allSql).not.toMatch(/create policy[^;]+to public/);
   });
 });

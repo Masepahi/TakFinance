@@ -5,14 +5,23 @@ import {
   ROLE_LABELS,
   canManageSettings,
   canManageUsers,
+  canRegisterOrders,
+  canRegisterPurchases,
+  homePathForRole,
   isRole,
   wouldRemoveLastAdmin,
 } from "./roles";
 import { isProtectedPath, isPublicPath } from "./routes";
 
-describe("نقش‌های کاربری", () => {
-  it("چهار نقش با کدهای مورد انتظار دارد", () => {
-    expect(ROLES).toEqual(["admin", "manager", "cashier", "barista"]);
+describe("نقش‌های کاربری — مدل دو نقشی", () => {
+  it("دقیقاً دو نقش admin و staff دارد", () => {
+    expect(ROLES).toEqual(["admin", "staff"]);
+  });
+
+  it("نقش‌های قدیمی (manager/cashier/barista/waiter) کاملاً حذف شده‌اند", () => {
+    for (const oldRole of ["manager", "cashier", "barista", "waiter"]) {
+      expect(isRole(oldRole), oldRole).toBe(false);
+    }
   });
 
   it("برای هر نقش برچسب و توضیح فارسی دارد", () => {
@@ -21,12 +30,12 @@ describe("نقش‌های کاربری", () => {
       expect(ROLE_DESCRIPTIONS[role].trim().length).toBeGreaterThan(10);
     }
     expect(ROLE_LABELS.admin).toBe("مدیر");
-    expect(ROLE_LABELS.cashier).toBe("صندوق‌دار");
+    expect(ROLE_LABELS.staff).toBe("کارمند");
   });
 
-  it("isRole فقط مقادیر معتبر را می‌پذیرد", () => {
+  it("isRole فقط admin و staff را می‌پذیرد", () => {
     expect(isRole("admin")).toBe(true);
-    expect(isRole("barista")).toBe(true);
+    expect(isRole("staff")).toBe(true);
     expect(isRole("superadmin")).toBe(false);
     expect(isRole("")).toBe(false);
     expect(isRole(null)).toBe(false);
@@ -36,18 +45,35 @@ describe("نقش‌های کاربری", () => {
 
   it("فقط مدیر می‌تواند کاربران را مدیریت کند", () => {
     expect(canManageUsers("admin")).toBe(true);
-    for (const role of ["manager", "cashier", "barista", "none", null, undefined] as const) {
+    for (const role of ["staff", "none", null, undefined] as const) {
       expect(canManageUsers(role), String(role)).toBe(false);
     }
   });
 
-  it("مدیر و سرپرست می‌توانند تنظیمات را تغییر دهند", () => {
+  it("فقط مدیر به تنظیمات دسترسی دارد", () => {
     expect(canManageSettings("admin")).toBe(true);
-    expect(canManageSettings("manager")).toBe(true);
-    expect(canManageSettings("cashier")).toBe(false);
-    expect(canManageSettings("barista")).toBe(false);
-    expect(canManageSettings("none")).toBe(false);
-    expect(canManageSettings(null)).toBe(false);
+    for (const role of ["staff", "none", null, undefined] as const) {
+      expect(canManageSettings(role), String(role)).toBe(false);
+    }
+  });
+
+  it("ثبت سفارش و خرید فقط برای مدیر و کارمند مجاز است", () => {
+    expect(canRegisterOrders("admin")).toBe(true);
+    expect(canRegisterOrders("staff")).toBe(true);
+    expect(canRegisterOrders("none")).toBe(false);
+    expect(canRegisterOrders(null)).toBe(false);
+
+    expect(canRegisterPurchases("admin")).toBe(true);
+    expect(canRegisterPurchases("staff")).toBe(true);
+    expect(canRegisterPurchases("none")).toBe(false);
+    expect(canRegisterPurchases(null)).toBe(false);
+  });
+
+  it("صفحه شروع هر نقش درست است", () => {
+    expect(homePathForRole("admin")).toBe("/");
+    expect(homePathForRole("staff")).toBe("/orders");
+    expect(homePathForRole("none")).toBe("/");
+    expect(homePathForRole(null)).toBe("/");
   });
 
   it("محافظت از آخرین مدیر فعال درست کار می‌کند", () => {
@@ -57,7 +83,7 @@ describe("نقش‌های کاربری", () => {
     expect(wouldRemoveLastAdmin(2, true, false)).toBe(false);
     // اگر هدف اصلاً مدیر فعال نباشد، محدودیتی نیست
     expect(wouldRemoveLastAdmin(1, false, false)).toBe(false);
-    // اگر بعد از تغییر هنوز مدیر فعال باشد (مثلاً فقط تغییر نام)، محدودیتی نیست
+    // اگر بعد از تغییر هنوز مدیر فعال باشد، محدودیتی نیست
     expect(wouldRemoveLastAdmin(1, true, true)).toBe(false);
   });
 });

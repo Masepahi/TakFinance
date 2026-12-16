@@ -1,7 +1,13 @@
+import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { Construction } from "lucide-react";
+import { AccessDenied } from "@/components/ui/access-denied";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { canRoleAccessHref } from "@/lib/navigation";
+import { getCurrentUser } from "@/lib/auth/session";
+import { isSupabaseConfigured } from "@/lib/env";
 import { milestoneLabel, type NavItem } from "@/lib/navigation";
 
 /**
@@ -9,21 +15,49 @@ import { milestoneLabel, type NavItem } from "@/lib/navigation";
  *
  * هدف: صفحه واقعی و قابل پیمایش است (نه طرح ماکت)، و صادقانه وضعیت ماژول
  * و آنچه قرار است پیاده‌سازی شود را نشان می‌دهد. هیچ داده ساختگی‌ای نمایش داده نمی‌شود.
+ *
+ * دسترسی: وقتی Supabase پیکربندی شده باشد، نقش کاربر در سرور بررسی می‌شود؛
+ * کارمند (staff) خارج از دو ماژول مجازش (سفارش و خرید) پیام «دسترسی محدود»
+ * می‌بیند. بررسی داخل <Suspense> است تا پوسته استاتیک حفظ شود.
  */
 export function PlaceholderPage({ item }: { item: NavItem }) {
+  return (
+    <Suspense fallback={<PlaceholderHeader item={item} />}>
+      <PlaceholderContent item={item} />
+    </Suspense>
+  );
+}
+
+function PlaceholderHeader({ item }: { item: NavItem }) {
+  return (
+    <PageHeader
+      title={item.label}
+      description={item.description}
+      badge={
+        <Badge tone="warning">{milestoneLabel(item.milestone)} — در حال توسعه</Badge>
+      }
+    />
+  );
+}
+
+async function PlaceholderContent({ item }: { item: NavItem }) {
+  if (isSupabaseConfigured) {
+    const user = await getCurrentUser();
+    if (!user) {
+      redirect("/login");
+    }
+    if (!canRoleAccessHref(user.role, item.href)) {
+      return (
+        <AccessDenied description="نقش کارمند فقط به ثبت سفارش و ثبت خرید دسترسی دارد. برای این بخش با مدیر سیستم تماس بگیرید." />
+      );
+    }
+  }
+
   const Icon = item.icon;
 
   return (
     <>
-      <PageHeader
-        title={item.label}
-        description={item.description}
-        badge={
-          <Badge tone="warning">
-            {milestoneLabel(item.milestone)} — در حال توسعه
-          </Badge>
-        }
-      />
+      <PlaceholderHeader item={item} />
 
       <div className="grid gap-4">
         <Card>
@@ -38,7 +72,10 @@ export function PlaceholderPage({ item }: { item: NavItem }) {
               </span>
               <div className="min-w-0">
                 <p className="text-sm text-muted">
-                  این ماژول در <span className="font-medium text-foreground">{milestoneLabel(item.milestone)}</span>{" "}
+                  این ماژول در{" "}
+                  <span className="font-medium text-foreground">
+                    {milestoneLabel(item.milestone)}
+                  </span>{" "}
                   پیاده‌سازی می‌شود. تا آن زمان، این صفحه فقط راهنمای مسیر است و
                   داده‌ای ثبت یا نمایش نمی‌دهد.
                 </p>

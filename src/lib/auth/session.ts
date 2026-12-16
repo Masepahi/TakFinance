@@ -7,6 +7,7 @@
  */
 
 import "server-only";
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/env";
 import { getServerClient } from "@/lib/supabase/server";
@@ -31,7 +32,7 @@ interface ProfileRow {
  * - کاربر غیرفعال یا بدون پروفایل → null (دسترسی ندارد)
  * - خطای شبکه/پیکربندی → null (به‌جای شکستن صفحه)
  */
-export async function getCurrentUser(): Promise<SessionUser | null> {
+export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   if (!isSupabaseConfigured) {
     return null;
   }
@@ -57,7 +58,8 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
       return null;
     }
 
-    const role: Role = isRole(profile.role) ? profile.role : "cashier";
+    // اگر نقش ناشناخته بود، کم‌ترین دسترسی (staff) در نظر گرفته می‌شود.
+    const role: Role = isRole(profile.role) ? profile.role : "staff";
 
     return {
       id: user.id,
@@ -73,7 +75,7 @@ export async function getCurrentUser(): Promise<SessionUser | null> {
     );
     return null;
   }
-}
+});
 
 /** مانند getCurrentUser ولی اگر کاربر وارد نشده باشد به صفحه ورود هدایت می‌کند. */
 export async function requireUser(): Promise<SessionUser> {

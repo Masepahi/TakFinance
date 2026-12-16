@@ -6,6 +6,7 @@
 
 import { redirect } from "next/navigation";
 import { logAudit } from "@/lib/auth/audit";
+import { homePathForRole, isRole } from "@/lib/auth/roles";
 import type { SignInState } from "@/lib/auth/types";
 import { isSupabaseConfigured } from "@/lib/env";
 import { getServerClient } from "@/lib/supabase/server";
@@ -36,14 +37,29 @@ export async function signInAction(
     return { error: "قالب ایمیل درست نیست." };
   }
 
+  let destination = "/";
+
   try {
     const supabase = await getServerClient();
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
 
-    if (error) {
+    if (error || !data.user) {
       // پیام عمداً کلی است تا وجود ایمیل به دیگران لو نرود.
       return { error: "ایمیل یا رمز عبور نادرست است." };
     }
+
+    // کارمند پس از ورود به صفحه ثبت سفارش می‌رود؛ مدیر به داشبورد.
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", data.user.id)
+      .maybeSingle<{ role: string | null }>();
+
+    const role = profile && isRole(profile.role) ? profile.role : "staff";
+    destination = homePathForRole(role);
 
     await logAudit({ action: "login", entityType: "auth" });
   } catch (error) {
@@ -57,7 +73,7 @@ export async function signInAction(
     };
   }
 
-  redirect("/");
+  redirect(destination);
 }
 
 export async function signOutAction(): Promise<void> {

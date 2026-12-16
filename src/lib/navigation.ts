@@ -23,6 +23,7 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import type { Role } from "@/lib/auth/roles";
 
 /** شماره مرحله توسعه (برای نمایش وضعیت روی صفحه‌های جای‌نگهدار). */
 export type MilestoneId =
@@ -91,7 +92,6 @@ export const navGroups: NavGroup[] = [
         status: "planned",
         highlights: [
           "سفارش حضوری (میز) و بیرون‌بر",
-          "نسبت دادن سفارش به گارسون",
           "چند کالا با تعداد و سفارشی‌سازی",
           "تخفیف، یادداشت و روش‌های پرداخت",
           "پرداخت تقسیمی بین چند روش",
@@ -273,7 +273,7 @@ export const navGroups: NavGroup[] = [
         milestone: "M1",
         status: "ready",
         highlights: [
-          "نقش‌ها: مدیر، سرپرست، صندوق‌دار، گارسون",
+          "دو نقش: مدیر و کارمند",
           "ساخت کاربر و تغییر نقش توسط مدیر",
           "فعال/غیرفعال‌سازی بدون حذف تاریخچه",
           "کنترل دسترسی در سطح پایگاه داده (RLS)",
@@ -354,3 +354,48 @@ export function milestoneLabel(milestone: MilestoneId): string {
 
 /** تعداد کل ماژول‌های اصلی (۱۳ ماژول طبق سند پروژه). */
 export const MODULE_COUNT = moduleNavItems.length;
+
+/**
+ * مسیرهایی که نقش «کارمند» (staff) اجازه دسترسی به آن‌ها را دارد.
+ * توجه: این فقط لایه رابط کاربری است؛ کنترل واقعی در سرور، Server Actions و
+ * سیاست‌های RLS پایگاه داده انجام می‌شود.
+ */
+export const STAFF_ALLOWED_HREFS = ["/orders", "/purchases"] as const;
+
+/**
+ * نقش بیننده منو:
+ *  - Role: کاربر واردشده با همان نقش
+ *  - "guest": پیکربندی‌شده اما بدون نشست معتبر (منو خالی)
+ *  - null: حالت بدون پیکربندی Supabase (همه موارد برای توسعه/آزمون نمایش داده می‌شود)
+ */
+export type NavViewer = Role | "guest" | null;
+
+export function canRoleAccessHref(role: Role, href: string): boolean {
+  if (role === "admin") return true;
+  return (STAFF_ALLOWED_HREFS as readonly string[]).includes(href);
+}
+
+/** گروه‌های منو که این بیننده اجازه دیدن‌شان را دارد. */
+export function visibleNavGroups(viewer: NavViewer): NavGroup[] {
+  if (viewer === null) return navGroups;
+  if (viewer === "guest") return [];
+  return navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => canRoleAccessHref(viewer, item.href)),
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
+const STAFF_MOBILE_HREFS = ["/orders", "/purchases"];
+
+/** آیتم‌های نوار پایین موبایل بر اساس نقش بیننده. */
+export function primaryMobileNavItemsFor(viewer: NavViewer): NavItem[] {
+  if (viewer === null) return primaryMobileNavItems;
+  if (viewer === "guest") return [];
+  const hrefs =
+    viewer === "staff"
+      ? STAFF_MOBILE_HREFS
+      : primaryMobileNavItems.map((item) => item.href);
+  return hrefs.map((href) => requireNavItem(href));
+}

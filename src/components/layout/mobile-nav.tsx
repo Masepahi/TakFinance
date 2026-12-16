@@ -4,7 +4,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Menu, X } from "lucide-react";
-import { navGroups, primaryMobileNavItems, type NavItem } from "@/lib/navigation";
+import {
+  primaryMobileNavItemsFor,
+  visibleNavGroups,
+  type NavItem,
+  type NavViewer,
+} from "@/lib/navigation";
 import { BrandMark } from "./brand";
 import { isActivePath } from "./sidebar";
 
@@ -17,9 +22,17 @@ import { isActivePath } from "./sidebar";
  *
  * `footer` از layout می‌آید (جعبه کاربر و خروج از حساب) و پایین کشو نمایش داده می‌شود.
  */
-export function MobileNav({ footer }: { footer?: ReactNode }) {
+export function MobileNav({
+  footer,
+  role,
+}: {
+  footer?: ReactNode;
+  role: NavViewer;
+}) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const groups = visibleNavGroups(role);
+  const primaryItems = primaryMobileNavItemsFor(role);
 
   // بستن کشو با کلید Escape
   useEffect(() => {
@@ -56,8 +69,13 @@ export function MobileNav({ footer }: { footer?: ReactNode }) {
         className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface lg:hidden"
         style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       >
-        <ul className="grid grid-cols-5">
-          {primaryMobileNavItems.map((item) => (
+        <ul
+          className="grid"
+          style={{
+            gridTemplateColumns: `repeat(${primaryItems.length + 1}, minmax(0, 1fr))`,
+          }}
+        >
+          {primaryItems.map((item) => (
             <BottomNavItem key={item.href} item={item} pathname={pathname} />
           ))}
           <li>
@@ -97,7 +115,7 @@ export function MobileNav({ footer }: { footer?: ReactNode }) {
 
             <nav aria-label="همه ماژول‌ها" className="flex-1 overflow-y-auto px-3 py-4">
               <div className="space-y-5">
-                {navGroups.map((group) => (
+                {groups.map((group) => (
                   <div key={group.title}>
                     <h2 className="mb-1.5 px-3 text-xs font-semibold text-muted">
                       {group.title}

@@ -3,7 +3,11 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
-import { navGroups, type NavItem } from "@/lib/navigation";
+import {
+  visibleNavGroups,
+  type NavItem,
+  type NavViewer,
+} from "@/lib/navigation";
 import { BrandMark } from "./brand";
 
 /** آیا مسیر جاری با آدرس آیتم منو مطابقت دارد؟ */
@@ -40,8 +44,15 @@ function SidebarLink({ item, pathname }: { item: NavItem; pathname: string }) {
  * `footer` یک کامپوننت سمت سرور است که از layout داده می‌شود؛
  * کامپوننت‌های کلاینت نمی‌توانند مستقیماً کامپوننت سمت سرور وارد کنند.
  */
-export function Sidebar({ footer }: { footer?: ReactNode }) {
+export function Sidebar({
+  footer,
+  role,
+}: {
+  footer?: ReactNode;
+  role: NavViewer;
+}) {
   const pathname = usePathname();
+  const groups = visibleNavGroups(role);
 
   return (
     <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e border-border bg-surface lg:flex">
@@ -51,7 +62,7 @@ export function Sidebar({ footer }: { footer?: ReactNode }) {
 
       <nav aria-label="منوی اصلی" className="flex-1 overflow-y-auto px-3 py-4">
         <div className="space-y-5">
-          {navGroups.map((group) => (
+          {groups.map((group) => (
             <div key={group.title}>
               <h2 className="mb-1.5 px-3 text-xs font-semibold text-muted">
                 {group.title}

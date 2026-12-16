@@ -67,7 +67,7 @@ export async function createUserAction(
     .trim()
     .toLowerCase();
   const password = String(formData.get("password") ?? "");
-  const roleRaw = String(formData.get("role") ?? "cashier");
+  const roleRaw = String(formData.get("role") ?? "staff");
 
   if (fullName.length < 2) {
     return { error: "نام و نام خانوادگی را کامل وارد کنید." };
@@ -154,6 +154,8 @@ export async function updateUserRoleAction(formData: FormData): Promise<void> {
   if (userId === actor.id && roleRaw !== actor.role) {
     redirect("/users?status=error-self-role");
   }
+
+  // فقط دو نقش admin و staff مجاز است؛ isRole بالاتر این را تضمین کرده است.
 
   const supabase = await getServerClient();
   const { data: before, error: readError } = await supabase

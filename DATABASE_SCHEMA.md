@@ -22,19 +22,31 @@
 
 ---
 
-## ۲. نقش‌ها (M1)
+## ۲. نقش‌ها (M1 — مدل دو نقشی)
 
-نقش هر کاربر در جدول `profiles` (متصل به `auth.users` شرکت Supabase) نگهداری می‌شود:
+نقش هر کاربر در جدول `profiles` (متصل به `auth.users` شرکت Supabase) نگهداری می‌شود.
+فقط دو نقش وجود دارد (مهاجرت `20261216200000_simplify_roles.sql`):
 
 | نقش | کدها | دسترسی |
 | --- | --- | --- |
-| `admin` | مدیر | همه‌چیز: تنظیمات، کاربران، مالی، پشتیبان |
-| `manager` | سرپرست | همه عملیات روزانه + گزارش‌ها (بدون حذف کاربر) |
-| `cashier` | صندوق‌دار | ثبت سفارش، مشاهده انبار و منو |
-| `barista` | گارسون | مشاهده سفارش‌های خود، ثبت ضایعات |
+| `admin` | مدیر | دسترسی کامل به همه بخش‌ها و همه عملیات پایگاه داده |
+| `staff` | کارمند | فقط ثبت سفارش مشتری (اقلام و پرداخت‌ها) و ثبت خرید از تأمین‌کننده (اقلام و پرداخت)؛ به‌علاوه خواندن حداقلی محصول/تأمین‌کننده/ماده/واحد/روش پرداخت |
 
-**تابع کمکی SQL:** `current_app_role()` که نقش کاربر جاری را از `profiles` می‌خواند؛
-همه سیاست‌های RLS از همین تابع استفاده می‌کنند.
+**قواعد staff (اعمال‌شده در RLS و سرور):**
+
+- هیچ دسترسی‌ای به داشبورد، تحلیل‌ها، گزارش‌ها، سود و زیان، هزینه‌ها، انبار،
+  دستور پخت، مدیریت محصولات/منو، تنظیمات، کاربران، پشتیبان‌گیری و تاریخچه ممیزی ندارد.
+- فقط رکوردهای خودش را می‌بیند (`orders.created_by = auth.uid()`، `purchases.created_by = auth.uid()`).
+- سفارش بازِ خودش را می‌تواند ویرایش کند؛ پس از پرداخت (`paid`) نه ویرایش و نه حذف.
+- خریدهای ثبت‌شده قطعی‌اند: staff هیچ سیاست update/delete روی `purchases` و
+  `purchase_items` ندارد. پرداخت‌ها فقط افزودنی‌اند.
+- ستون‌های حساس با GRANT ستونی از نقش دیتابیس `authenticated` پنهان‌اند
+  (`products.cost_cache/margin_cache`، `ingredients.average_cost`،
+  `suppliers` تماس/آدرس، `order_items.unit_cost`). admin برای خواندن کامل این
+  جدول‌ها از کلاینت service_role (فقط سرور) استفاده می‌کند.
+
+**توابع کمکی SQL:** `current_app_role()`، `is_admin()` و `is_staff()` که نقش کاربر
+جاری را از `profiles` می‌خوانند؛ همه سیاست‌های RLS از همین توابع استفاده می‌کنند.
 
 ---
 
@@ -49,7 +61,7 @@
 | --- | --- | --- |
 | id | uuid PK | همان `auth.users.id` |
 | full_name | text | نام و نام خانوادگی |
-| role | text | `admin` / `manager` / `cashier` / `barista` |
+| role | text | فقط `admin` / `staff` (پیش‌فرض: `staff`) |
 | phone | text | شماره تماس (اختیاری) |
 | is_active | boolean | فعال/غیرفعال بدون حذف |
 | created_at | timestamptz | |
@@ -168,7 +180,8 @@
 
 - `suppliers`: نام، تماس، آدرس، یادداشت، `is_active`
 - `purchases`: `supplier_id`، `purchase_date`، `invoice_no`، `total_amount`،
-  `created_by`، `notes`
+  `created_by`، `note` + جزئیات پرداخت (از مهاجرت ساده‌سازی نقش‌ها):
+  `payment_method_id`، `paid_amount`، `payment_note`، `paid_at`
 - `purchase_items`: `purchase_id`، `ingredient_id`، `quantity`، `unit`،
   `unit_price`، `pack_size_id`، `total_price`
 
@@ -186,8 +199,7 @@
 | type | text | `dine_in` / `takeaway` |
 | table_no | text | فقط حضوری |
 | status | text | `open` / `paid` / `cancelled` |
-| cashier_id | uuid FK | صندوق‌دار ثبت‌کننده |
-| waiter_id | uuid FK | گارسون (اختیاری) |
+| created_by | uuid FK | کاربر ثبت‌کننده سفارش (`auth.uid()`) |
 | subtotal | NUMERIC(14,2) | جمع قبل از تخفیف |
 | discount_amount | NUMERIC(14,2) | |
 | discount_reason | text | |
@@ -293,18 +305,27 @@ profiles ──< audit_logs
 
 ## ۵. سیاست‌های RLS (خلاصه طرح‌ریزی)
 
-| جدول | مدیر/سرپرست | صندوق‌دار | گارسون |
-| --- | --- | --- | --- |
-| profiles | خواندن همه؛ ویرایش فقط مدیر | خواندن خودش | خواندن خودش |
-| products, categories, recipes | کامل | خواندن | خواندن |
-| orders, order_* | کامل | نوشتن + خواندن | خواندن سفارش‌های خودش |
-| inventory_*, purchases | کامل | خواندن | خواندن |
-| waste_records | کامل | نوشتن | نوشتن |
-| expenses, backups, audit_logs | کامل | — | — |
-| settings, payment_methods | کامل | خواندن | — |
+در مهاجرت دوم (`simplify_roles`)، همه سیاست‌های قدیمی حذف و سیاست‌های زیر ساخته شده‌اند:
 
-**نکته اجرایی:** سیاست‌ها با توابع SQL `SECURITY DEFINER` نوشته می‌شوند تا
-خواندن نقش از `profiles` خودش درگیر RLS نشود (حلقه بی‌نهایت نگیرد).
+| جدول | `admin` | `staff` |
+| --- | --- | --- |
+| `profiles` | کامل | فقط ردیف خودش (خواندن) |
+| `settings` | کامل | — |
+| `payment_methods` | کامل | خواندن روش‌های فعال |
+| `categories`, `product_price_history` | کامل | — |
+| `products`, `ingredients`, `suppliers`, `ingredient_pack_sizes` | کامل | خواندن ردیف‌های فعال، فقط ستون‌های حداقلی (نام/قیمت/واحد) |
+| `customization_groups`, `customization_options` | کامل | خواندن موارد فعال محصولات فعال |
+| `recipes`, `recipe_items`, `inventory_items`, `inventory_movements` | کامل | — |
+| `orders` | کامل | خواندن سفارش‌های خودش؛ درج سفارش باز خودش؛ ویرایش فقط در حالت `open` → `open/paid`؛ بدون حذف |
+| `order_items`, `order_item_modifiers` | کامل | خواندن سفارش‌های خودش؛ درج/ویرایش/حذف فقط روی سفارش باز خودش (بدون ستون `unit_cost`) |
+| `order_payments`, `order_status_history` | کامل | خواندن سفارش‌های خودش؛ فقط درج روی سفارش باز خودش؛ بدون ویرایش/حذف |
+| `purchases`, `purchase_items` | کامل | خواندن خریدهای خودش؛ فقط درج خرید خودش؛ بدون ویرایش/حذف |
+| `waste_records`, `expense_categories`, `expenses`, `backups`, `audit_logs` | کامل | — |
+
+**نکته اجرایی:** سیاست‌ها با توابع SQL `SECURITY DEFINER` (`current_app_role`،
+`is_admin`، `is_staff`) نوشته می‌شوند تا خواندن نقش از `profiles` خودش درگیر RLS
+نشود (حلقه بی‌نهایت نگیرد). هر جدول یک سیاست `admin_all` برای `admin` دارد و
+سیاست‌های `staff_*` فقط روی جدول‌های فهرست‌شده وجود دارند.
 
 ---
 
@@ -327,20 +348,20 @@ create index idx_audit_created         on audit_logs (created_at desc);
 | مورد | وضعیت |
 | --- | --- |
 | طرح‌ریزی منطقی (این سند) | ✅ انجام شده |
-| اسکریپت‌های مهاجرت SQL | ✅ در مخزن — آماده اعمال روی پروژه هاست |
-| فعال‌سازی RLS (۲۷ جدول، سیاست‌ها فقط برای `authenticated`) | ✅ در مهاجرت |
+| اسکریپت‌های مهاجرت SQL | ✅ در مخزن — دو مهاجرت: `20261216190000_initial_schema.sql` و `20261216200000_simplify_roles.sql` |
+| فعال‌سازی RLS (۲۷ جدول، سیاست‌ها فقط برای `authenticated`) | ✅ در مهاجرت‌ها (مدل نهایی: دو نقش `admin` / `staff`) |
 | داده‌های اولیه (تنظیمات، روش‌های پرداخت، دسته‌های هزینه) | ✅ در مهاجرت (idempotent) |
 | اعمال روی پروژه Supabase هاست‌شده | ⏳ در انتظار ورود مالک به CLI و `npx supabase db push` |
 | ساخت اولین مدیر | ⏳ پس از ساخت کاربر در پنل + SQL موجود در README |
 
 **نکات اجرایی پیاده‌سازی‌شده:**
 
-- توابع کمکی: `current_app_role`، `is_admin`، `is_manager_or_admin`،
-  `is_active_staff` (همه `SECURITY DEFINER` با `search_path = ''`)
+- توابع کمکی نهایی: `current_app_role`، `is_admin`، `is_staff` (همه `SECURITY DEFINER` با `search_path = ''`)
 - تریگرها: `handle_new_user` (ساخت پروفایل)، `log_product_price_change`
   (تاریخچه قیمت)، `set_updated_at` و تابع `log_audit` برای ممیزی
-- جدول‌های فقط‌افزودنی: `audit_logs`، `inventory_movements`،
-  `product_price_history` (هیچ سیاست update/delete ندارند؛ آزمون ساختاری تضمین می‌کند)
+- سیاست‌ها: `admin_all` روی هر ۲۷ جدول + سیاست‌های `staff_*` فقط روی جدول‌های مجاز
+  کارمند؛ محدودسازی ستون‌های حساس با GRANT ستونی؛ آزمون ساختاری مهاجرت‌ها این قواعد را تضمین می‌کند
+- ستون‌های سفارش‌ها: `cashier_id` به `created_by` تغییر نام یافت و `waiter_id` حذف شد
 - اولین کاربر: پس از ساخت در پنل Supabase، با SQL موجود در README نقش `admin` می‌گیرد
   (کاربران بعدی از صفحه `/users` توسط مدیر ساخته می‌شوند)
 

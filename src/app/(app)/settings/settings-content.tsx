@@ -67,7 +67,7 @@ export async function SettingsContent({
 
   if (!canManageSettings(user.role)) {
     return (
-      <AccessDenied description="فقط مدیر و سرپرست می‌توانند تنظیمات کافه را تغییر دهند." />
+      <AccessDenied description="فقط مدیر سیستم می‌تواند تنظیمات کافه را ببیند و تغییر دهد." />
     );
   }
 

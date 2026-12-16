@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import {
   ArrowLeft,
@@ -12,6 +13,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { canRoleAccessHref } from "@/lib/navigation";
+import { homePathForRole } from "@/lib/auth/roles";
+import { getCurrentUser } from "@/lib/auth/session";
 import { formatJalali } from "@/lib/date/jalali";
 import { isSupabaseConfigured } from "@/lib/env";
 import { moduleNavItems } from "@/lib/navigation";
@@ -33,6 +37,40 @@ const KPIS = [
 ];
 
 export default function DashboardPage() {
+  return (
+    <Suspense fallback={<DashboardFallback />}>
+      <DashboardGate />
+    </Suspense>
+  );
+}
+
+function DashboardFallback() {
+  return (
+    <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted">
+      <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
+      در حال بارگذاری داشبورد…
+    </div>
+  );
+}
+
+/**
+ * کنترل دسترسی داشبورد (تحلیل‌ها و گزارش‌ها فقط برای مدیر).
+ * کارمند (staff) به صفحه ثبت سفارش هدایت می‌شود.
+ */
+async function DashboardGate() {
+  if (isSupabaseConfigured) {
+    const user = await getCurrentUser();
+    if (!user) {
+      redirect("/login");
+    }
+    if (!canRoleAccessHref(user.role, "/")) {
+      redirect(homePathForRole(user.role));
+    }
+  }
+  return <DashboardContent />;
+}
+
+function DashboardContent() {
   return (
     <>
       <PageHeader

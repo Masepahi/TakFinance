@@ -5,13 +5,35 @@ import { MobileNav } from "@/components/layout/mobile-nav";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TodayBadge } from "@/components/layout/today-badge";
 import { UserBox, UserBoxSkeleton } from "@/components/layout/user-box";
+import { getCurrentUser } from "@/lib/auth/session";
+import { isSupabaseConfigured } from "@/lib/env";
+import type { NavViewer } from "@/lib/navigation";
+
+/** نقش بیننده منو را از نشست می‌خواند (در حالت بدون پیکربندی: همه‌چیز نمایش داده می‌شود). */
+async function resolveNavViewer(): Promise<NavViewer> {
+  if (!isSupabaseConfigured) return null;
+  const user = await getCurrentUser();
+  return user ? user.role : "guest";
+}
+
+async function SidebarForViewer({ footer }: { footer: ReactNode }) {
+  const role = await resolveNavViewer();
+  return <Sidebar footer={footer} role={role} />;
+}
+
+async function MobileNavForViewer({ footer }: { footer: ReactNode }) {
+  const role = await resolveNavViewer();
+  return <MobileNav footer={footer} role={role} />;
+}
 
 /**
  * پوسته اصلی برنامه: منوی کناری دسکتاپ، هدر و نوار پایین موبایل.
  * همه ماژول‌ها داخل این گروه مسیر قرار می‌گیرند تا چیدمان یکسان داشته باشند.
  *
- * UserBox کوکی نشست را می‌خواند، پس داخل <Suspense> است تا پوسته استاتیک
- * صفحه فوری نمایش داده شود (الگوی Cache Components در Next.js 16).
+ * منو و جعبه کاربر به نشست وابسته‌اند، پس داخل <Suspense> قرار می‌گیرند تا
+ * پوسته استاتیک صفحه فوری نمایش داده شود (الگوی Cache Components در Next.js 16).
+ * توجه: پنهان‌شدن آیتم‌های منو فقط برای راحتی کاربر است؛ کنترل واقعی دسترسی در
+ * صفحه‌ها، Server Actions و سیاست‌های RLS پایگاه داده انجام می‌شود.
  */
 export default function AppLayout({ children }: { children: ReactNode }) {
   const userFooter = (
@@ -20,18 +42,20 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     </Suspense>
   );
 
+  const footer = (
+    <div className="space-y-2.5">
+      {userFooter}
+      <div className="px-1">
+        <TodayBadge />
+      </div>
+    </div>
+  );
+
   return (
     <>
-      <Sidebar
-        footer={
-          <div className="space-y-2.5">
-            {userFooter}
-            <div className="px-1">
-              <TodayBadge />
-            </div>
-          </div>
-        }
-      />
+      <Suspense fallback={<SidebarSkeleton />}>
+        <SidebarForViewer footer={footer} />
+      </Suspense>
 
       <div className="flex min-h-screen flex-col lg:ps-64">
         <MobileHeader badge={<TodayBadge />} />
@@ -40,7 +64,21 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      <MobileNav footer={userFooter} />
+      <Suspense fallback={null}>
+        <MobileNavForViewer footer={userFooter} />
+      </Suspense>
     </>
+  );
+}
+
+function SidebarSkeleton() {
+  return (
+    <aside
+      aria-hidden
+      className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e border-border bg-surface lg:flex"
+    >
+      <div className="h-16 shrink-0 border-b border-border" />
+      <div className="flex-1 animate-pulse bg-background/40" />
+    </aside>
   );
 }

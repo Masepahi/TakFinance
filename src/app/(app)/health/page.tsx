@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import {
   CircleCheck,
@@ -9,10 +10,13 @@ import {
   TriangleAlert,
   XCircle,
 } from "lucide-react";
+import { AccessDenied } from "@/components/ui/access-denied";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
-import { getPublicConfigStatus } from "@/lib/env";
+import { canManageSettings } from "@/lib/auth/roles";
+import { getCurrentUser } from "@/lib/auth/session";
+import { getPublicConfigStatus, isSupabaseConfigured } from "@/lib/env";
 import { getServerConfigStatus } from "@/lib/env.server";
 import {
   runSystemChecks,
@@ -37,6 +41,39 @@ const STATUS_META: Record<
 };
 
 export default function HealthPage() {
+  return (
+    <Suspense fallback={<HealthFallback />}>
+      <HealthGate />
+    </Suspense>
+  );
+}
+
+function HealthFallback() {
+  return (
+    <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted">
+      <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
+      در حال بارگذاری وضعیت سیستم…
+    </div>
+  );
+}
+
+/** صفحه سلامت سیستم فقط برای مدیر است. */
+async function HealthGate() {
+  if (isSupabaseConfigured) {
+    const user = await getCurrentUser();
+    if (!user) {
+      redirect("/login");
+    }
+    if (!canManageSettings(user.role)) {
+      return (
+        <AccessDenied description="صفحه سلامت سیستم فقط برای مدیر سیستم قابل مشاهده است." />
+      );
+    }
+  }
+  return <HealthContent />;
+}
+
+function HealthContent() {
   const pub = getPublicConfigStatus();
   const srv = getServerConfigStatus();
 

@@ -1,11 +1,16 @@
 /**
  * نقش‌های کاربری و قواعد دسترسی — منطق خالص و قابل آزمون.
  *
+ * مدل دسترسی ساده و دو نقشی است:
+ *  - admin: دسترسی کامل به همه بخش‌ها و عملیات پایگاه داده
+ *  - staff: فقط ثبت سفارش مشتری و ثبت خرید از تأمین‌کننده (و خواندن حداقلی
+ *           محصول/تأمین‌کننده/واحد برای همین دو کار)
+ *
  * این فایل «مبدأ واحد حقیقت» نقش‌ها در کل برنامه است. سیاست‌های RLS در
- * پایگاه داده همین نقش‌ها را با همان نام‌ها بررسی می‌کنند.
+ * پایگاه داده همین دو نقش را با همان نام‌ها بررسی می‌کنند.
  */
 
-export const ROLES = ["admin", "manager", "cashier", "barista"] as const;
+export const ROLES = ["admin", "staff"] as const;
 
 export type Role = (typeof ROLES)[number];
 
@@ -14,17 +19,18 @@ export type EffectiveRole = Role | "none";
 
 export const ROLE_LABELS: Record<Role, string> = {
   admin: "مدیر",
-  manager: "سرپرست",
-  cashier: "صندوق‌دار",
-  barista: "گارسون",
+  staff: "کارمند",
 };
 
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
-  admin: "دسترسی کامل: کاربران، تنظیمات، مالی و پشتیبان‌گیری",
-  manager: "عملیات روزانه، گزارش‌ها و تنظیمات (بدون مدیریت کاربران)",
-  cashier: "ثبت سفارش، دریافت پرداخت و مشاهده منو و انبار",
-  barista: "مشاهده منو و انبار، سفارش‌های خود و ثبت ضایعات",
+  admin: "دسترسی کامل به همه بخش‌ها: کاربران، تنظیمات، منو، انبار، مالی، گزارش‌ها و پشتیبان‌گیری",
+  staff: "فقط ثبت سفارش مشتری و ثبت خرید از تأمین‌کننده",
 };
+
+/** صفحه شروع هر نقش پس از ورود. */
+export function homePathForRole(role: EffectiveRole | null | undefined): string {
+  return role === "staff" ? "/orders" : "/";
+}
 
 /** بررسی اینکه یک مقدار ورودی نقش معتبر است یا نه. */
 export function isRole(value: unknown): value is Role {
@@ -36,9 +42,19 @@ export function canManageUsers(role: EffectiveRole | null | undefined): boolean 
   return role === "admin";
 }
 
-/** مدیر و سرپرست می‌توانند تنظیمات کافه و روش‌های پرداخت را تغییر دهند. */
+/** فقط مدیر به تنظیمات کافه دسترسی دارد. */
 export function canManageSettings(role: EffectiveRole | null | undefined): boolean {
-  return role === "admin" || role === "manager";
+  return role === "admin";
+}
+
+/** آیا این نقش می‌تواند سفارش مشتری ثبت کند؟ (مدیر و کارمند) */
+export function canRegisterOrders(role: EffectiveRole | null | undefined): boolean {
+  return role === "admin" || role === "staff";
+}
+
+/** آیا این نقش می‌تواند خرید از تأمین‌کننده ثبت کند؟ (مدیر و کارمند) */
+export function canRegisterPurchases(role: EffectiveRole | null | undefined): boolean {
+  return role === "admin" || role === "staff";
 }
 
 /** آیا کاربر می‌تواند تنها نسخه مدیر فعال را تغییر دهد؟ (محافظت از قفل‌شدن سیستم) */
