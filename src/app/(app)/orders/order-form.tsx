@@ -3,6 +3,7 @@
 import { useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Minus, Pencil, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
+import { resolvePayments } from "@/lib/orders/payment-plan";
 import { submitOrderAction } from "./actions";
 
 export interface OrderOption { id: string; name: string; price_delta: number; }
@@ -12,7 +13,6 @@ export interface StaffOption { id: string; name: string; }
 export interface CategoryOption { id: string; name: string; }
 
 interface CartLine { key: string; product_id: string; quantity: number; note: string; modifiers: string[]; }
-interface PaymentLine { method_id: string; amount: string; }
 
 const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
 const btnTiny = "inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground";
@@ -43,8 +43,6 @@ export function OrderForm({ products, categories, methods, staff, isAdmin, table
   const submittingRef = useRef(false);
   const tokenRef = useRef("");
 
-  const cashMethod = methods.find((m) => m.code === "cash") ?? methods[0];
-  const cardMethod = methods.find((m) => m.code === "card") ?? methods.find((m) => m.id !== cashMethod?.id) ?? cashMethod;
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
   const visibleProducts = useMemo(() => {
@@ -86,14 +84,10 @@ export function OrderForm({ products, categories, methods, staff, isAdmin, table
     setError("");
     if (cart.length === 0) { setError("سبد سفارش خالی است؛ روی محصولات بزنید."); return; }
     if (type === "dine_in" && !tableNo) { setError("برای سفارش حضوری، میز را انتخاب کنید."); return; }
-    let payments: PaymentLine[] = [];
-    if (payMode === "cash") { if (cashMethod) payments = [{ method_id: cashMethod.id, amount: String(total) }]; }
-    else if (payMode === "card") { if (cardMethod) payments = [{ method_id: cardMethod.id, amount: String(total) }]; }
-    else {
-      if (total > 0 && Math.abs(remaining) > 0.5) { setError("جمع مبالغ پرداخت ترکیبی باید دقیقاً برابر مبلغ نهایی باشد."); return; }
-      payments = Object.entries(splitAmounts).filter(([, v]) => Number(v) > 0).map(([method_id, v]) => ({ method_id, amount: v }));
-    }
-    if (total > 0 && payments.length === 0) { setError("روش پرداخت را انتخاب کنید."); return; }
+    const plan = resolvePayments({ mode: payMode, total, methods, splitAmounts });
+    if (plan.error) { setError(plan.error); return; }
+    if (total > 0 && plan.payments.length === 0) { setError("روش پرداخت را انتخاب کنید."); return; }
+    const payments = plan.payments.map((p) => ({ method_id: p.method_id, amount: String(p.amount) }));
 
     if (!tokenRef.current) tokenRef.current = crypto.randomUUID();
     const token = tokenRef.current;
