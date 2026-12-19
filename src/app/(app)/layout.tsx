@@ -57,7 +57,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <SidebarForViewer footer={footer} />
       </Suspense>
 
-      <div className="flex min-h-screen flex-col lg:ps-64">
+      <div className="flex min-h-screen flex-col lg-sidebar-offset">
         <MobileHeader badge={<TodayBadge />} />
         <main className="flex-1 px-4 py-5 pb-24 sm:px-6 lg:px-8 lg:pb-8">
           {children}

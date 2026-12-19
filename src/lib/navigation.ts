@@ -4,6 +4,9 @@
  * این فایل «مبدأ واحد حقیقت» است: منوی دسکتاپ، منوی موبایل، صفحه‌های
  * جای‌نگهدار و نقشه راه پروژه همگی از همین‌جا ساخته می‌شوند.
  * افزودن ماژول جدید = افزودن یک آیتم اینجا + ساخت یک صفحه.
+ *
+ * گروه‌بندی: چهار گروه با زیرمنوی بازشونده (عملیات روزانه، منو و محصولات،
+ * مالی و گزارش‌ها، مدیریت سیستم). صفحه فعال خودکار گروه خود را باز می‌کند.
  */
 
 import {
@@ -14,13 +17,16 @@ import {
   Coffee,
   Database,
   LayoutDashboard,
+  PieChart,
   Scale,
   Settings,
   ShoppingCart,
+  Tags,
   Trash2,
   Truck,
   Users,
   Wallet,
+  Wheat,
   type LucideIcon,
 } from "lucide-react";
 import type { Role } from "@/lib/auth/roles";
@@ -67,23 +73,6 @@ export const navGroups: NavGroup[] = [
     title: "عملیات روزانه",
     items: [
       {
-        href: "/",
-        label: "داشبورد",
-        shortLabel: "داشبورد",
-        description: "نمای کلی فروش، سود و هشدارهای امروز کافه",
-        milestone: "M6",
-        status: "ready",
-        highlights: [
-          "فروش امروز، این هفته و این ماه",
-          "سود ناخالص و سود خالص",
-          "پرفروش‌ترین و کم‌فروش‌ترین محصولات",
-          "توزیع روش‌های پرداخت و ساعت‌های شلوغ",
-          "هشدارهای انبار و محصولات کم‌حاشیه",
-          "پیشرفت تا نقطه سر به سر",
-        ],
-        icon: LayoutDashboard,
-      },
-      {
         href: "/orders",
         label: "ثبت سفارش",
         shortLabel: "سفارش",
@@ -102,23 +91,6 @@ export const navGroups: NavGroup[] = [
         icon: ShoppingCart,
       },
       {
-        href: "/inventory",
-        label: "انبار",
-        shortLabel: "انبار",
-        description: "موجودی مواد اولیه، بسته‌بندی فیزیکی و هشدار کمبود",
-        milestone: "M3",
-        status: "ready",
-        highlights: [
-          "موجودی کل به واحد پایه (گرم، میلی‌لیتر، عدد)",
-          "تعداد بسته/ظرف فیزیکی (مثلاً ۵ بسته قهوه ۱ کیلویی)",
-          "تفکیک بسته‌های باز و بسته",
-          "چند اندازه بسته‌بندی برای یک ماده",
-          "حد هشدار و اعلان کمبود",
-          "تاریخچه کامل حرکت‌های موجودی با دلیل",
-        ],
-        icon: Boxes,
-      },
-      {
         href: "/purchases",
         label: "خرید",
         shortLabel: "خرید",
@@ -128,11 +100,29 @@ export const navGroups: NavGroup[] = [
         highlights: [
           "انتخاب کلیکی اقلام خرید بر اساس دسته‌بندی",
           "سبد خرید با افزایش/کاهش تعداد و ویرایش قیمت",
+          "افزودن قلم جدید در همان لحظه خرید",
           "تبدیل واحد گرم/کیلوگرم، میلی‌لیتر/لیتر و بسته",
           "به‌روزرسانی خودکار موجودی و میانگین موزون بهای مواد",
           "تفکیک «خرید» از «مصرف» و «ضایعات»",
         ],
         icon: Truck,
+      },
+      {
+        href: "/inventory",
+        label: "انبار",
+        shortLabel: "انبار",
+        description: "موجودی مواد اولیه، اصلاح موجودی و تاریخچه حرکت‌ها",
+        milestone: "M3",
+        status: "ready",
+        highlights: [
+          "فهرست موجودی با جست‌وجو و فیلتر دسته‌بندی",
+          "موجودی به واحد پایه (گرم، میلی‌لیتر، عدد)",
+          "ارزش موجودی و هشدار کم‌موجودی/ناموجود",
+          "اصلاح موجودی با تاریخ شمسی و پیش‌نمایش مقدار نهایی",
+          "تاریخچه کامل حرکت‌های موجودی با دلیل",
+          "اقلام نزدیک به انقضا",
+        ],
+        icon: Boxes,
       },
       {
         href: "/waste",
@@ -154,13 +144,13 @@ export const navGroups: NavGroup[] = [
     ],
   },
   {
-    title: "کالا و منو",
+    title: "منو و محصولات",
     items: [
       {
         href: "/products",
-        label: "محصولات و منو",
+        label: "محصولات منو",
         shortLabel: "محصولات",
-        description: "مدیریت محصولات، دسته‌بندی، قیمت و حاشیه سود",
+        description: "فقط محصولات قابل سفارش مشتری: قیمت، حاشیه سود و وضعیت",
         milestone: "M2",
         status: "ready",
         highlights: [
@@ -175,41 +165,90 @@ export const navGroups: NavGroup[] = [
       },
       {
         href: "/recipes",
-        label: "دستور پخت و بهای تمام‌شده",
-        shortLabel: "دستور پخت",
-        description: "ترکیب مواد اولیه، محاسبه بهای تمام‌شده و سود",
+        label: "رسپی‌ها",
+        shortLabel: "رسپی",
+        description: "اتصال محصولات منو به مواد اولیه و محاسبه بهای تمام‌شده",
         milestone: "M2",
         status: "ready",
         highlights: [
-          "مواد اولیه و مقادیر مصرفی هر محصول",
-          "بهای تمام‌شده بر اساس قیمت خرید مواد",
+          "نمایش فقط محصولات منو (مواد اولیه جداگانه مدیریت می‌شوند)",
+          "انتخاب ماده اولیه و مقدار مصرف هرکدام",
+          "بهای تمام‌شده بر اساس میانگین قیمت خرید مواد",
           "به‌روزرسانی خودکار هزینه با تغییر قیمت خرید",
           "تاریخچه بهای تمام‌شده",
-          "مواد جایگزین و حذفی در دستور پخت",
-          "کسر مصرف مواد افزودنی (افزایشی)",
+          "محاسبه مجدد هنگام تغییر رسپی",
         ],
         icon: BookOpen,
+      },
+      {
+        href: "/ingredients",
+        label: "مواد اولیه",
+        shortLabel: "مواد اولیه",
+        description: "مدیریت مستقل مواد اولیه: نام، دسته، واحد، موجودی و حد هشدار",
+        milestone: "M3",
+        status: "ready",
+        highlights: [
+          "نام، دسته‌بندی و واحد اندازه‌گیری پایه",
+          "موجودی فعلی و میانگین قیمت خرید",
+          "حد هشدار موجودی و وضعیت فعال/غیرفعال",
+          "جست‌وجو و فیلتر دسته‌بندی",
+          "اندازه‌های بسته‌بندی هر ماده",
+          "جدا از محصولات فروشی (هرگز در منوی مشتری دیده نمی‌شود)",
+        ],
+        icon: Wheat,
+      },
+      {
+        href: "/categories",
+        label: "دسته‌بندی‌ها",
+        shortLabel: "دسته‌ها",
+        description: "دسته‌بندی محصولات منو: افزودن، ویرایش و ترتیب نمایش",
+        milestone: "M2",
+        status: "ready",
+        highlights: [
+          "افزودن و ویرایش دسته‌بندی محصولات",
+          "فعال/غیرفعال‌سازی بدون حذف داده تاریخی",
+          "ترتیب نمایش در منو و POS",
+          "گروه‌بندی محصولات در گزارش‌ها",
+        ],
+        icon: Tags,
       },
     ],
   },
   {
-    title: "مالی و گزارش",
+    title: "مالی و گزارش‌ها",
     items: [
       {
         href: "/expenses",
-        label: "هزینه‌ها و امور مالی",
+        label: "هزینه‌ها",
         shortLabel: "هزینه‌ها",
-        description: "هزینه‌های ثابت و متغیر و محاسبه سود خالص",
+        description: "ثبت، ویرایش و حذف هزینه‌های ثابت و متغیر با فیلتر و جست‌وجو",
         milestone: "M5",
         status: "ready",
         highlights: [
-          "هزینه ثابت: اجاره، حقوق، برق، آب، اینترنت، تعمیرات",
-          "تفکیک درآمد، تخفیف و فروش خالص",
-          "بهای مواد مصرفی و سود ناخالص",
-          "هزینه‌های عملیاتی و سود خالص",
-          "گزارش سود و زیان روزانه و ماهانه",
+          "عنوان، مبلغ، تاریخ شمسی، دسته‌بندی و توضیحات",
+          "دسته‌بندی ثابت (اجاره، حقوق) و متغیر",
+          "ویرایش و حذف با تأیید و ثبت Audit",
+          "جست‌وجو بر اساس تاریخ، دسته و عنوان",
+          "جمع کل و جمع هر دسته‌بندی",
+          "نمایش خریدهای همان دوره بدون دوباره‌شماری",
         ],
         icon: Wallet,
+      },
+      {
+        href: "/finance",
+        label: "درآمد و گزارش مالی",
+        shortLabel: "مالی",
+        description: "صورت درآمد و هزینه، جریان نقدی خریدها و بدون دوباره‌شماری",
+        milestone: "M5",
+        status: "ready",
+        highlights: [
+          "درآمد خالص، بهای مواد، سود ناخالص و خالص",
+          "خریدها با جزئیات اقلام و برگشت/مرجوعی",
+          "هزینه‌های ثابت و متغیر بر اساس دسته",
+          "جریان نقدی دوره (خرید + هزینه) جدا از سود",
+          "بدون دوباره‌شماری خرید به عنوان هزینه",
+        ],
+        icon: PieChart,
       },
       {
         href: "/analytics",
@@ -229,7 +268,7 @@ export const navGroups: NavGroup[] = [
       },
       {
         href: "/break-even",
-        label: "تحلیل سر به سر",
+        label: "تحلیل سربه‌سر",
         shortLabel: "سر به سر",
         description: "نقطه سودآوری با روش حاشیه مشارکت",
         milestone: "M6",
@@ -246,8 +285,25 @@ export const navGroups: NavGroup[] = [
     ],
   },
   {
-    title: "سیستم",
+    title: "مدیریت سیستم",
     items: [
+      {
+        href: "/",
+        label: "داشبورد",
+        shortLabel: "داشبورد",
+        description: "نمای کلی فروش، سود و هشدارهای امروز کافه",
+        milestone: "M6",
+        status: "ready",
+        highlights: [
+          "فروش امروز، این هفته و این ماه",
+          "سود ناخالص و سود خالص",
+          "پرفروش‌ترین و کم‌فروش‌ترین محصولات",
+          "توزیع روش‌های پرداخت و ساعت‌های شلوغ",
+          "هشدارهای انبار و محصولات کم‌حاشیه",
+          "پیشرفت تا نقطه سر به سر",
+        ],
+        icon: LayoutDashboard,
+      },
       {
         href: "/backups",
         label: "پشتیبان‌گیری و بایگانی",
@@ -342,7 +398,7 @@ export function findNavItem(href: string): NavItem | undefined {
 export function requireNavItem(href: string): NavItem {
   const item = findNavItem(href);
   if (!item) {
-    throw new Error(`آیتم ناوبری برای مسیر «${href}» در navigation.ts تعریف نشده است.`);
+    throw new Error(`آیتم ناوبری برای «${href}» در navigation.ts تعریف نشده است.`);
   }
   return item;
 }
@@ -352,7 +408,7 @@ export function milestoneLabel(milestone: MilestoneId): string {
   return `مرحله ${milestone}`;
 }
 
-/** تعداد کل ماژول‌های اصلی (۱۳ ماژول طبق سند پروژه). */
+/** تعداد کل ماژول‌های اصلی. */
 export const MODULE_COUNT = moduleNavItems.length;
 
 /**
@@ -398,4 +454,53 @@ export function primaryMobileNavItemsFor(viewer: NavViewer): NavItem[] {
       ? STAFF_MOBILE_HREFS
       : primaryMobileNavItems.map((item) => item.href);
   return hrefs.map((href) => requireNavItem(href));
+}
+
+// ---------------------------------------------------------------------------
+// منوی گروه‌بندی‌شده (زیرمنوی بازشونده)
+// ---------------------------------------------------------------------------
+
+/** آیا مسیر جاری با آدرس آیتم منو مطابقت دارد؟ */
+export function isActivePath(pathname: string, href: string): boolean {
+  if (href === "/") return pathname === "/";
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+/** عنوان گروهی که مسیر جاری داخل آن است (برای باز کردن خودکار). */
+export function activeGroupTitle(
+  pathname: string,
+  groups: Array<{ title: string; items: Array<{ href: string }> }>,
+): string | null {
+  for (const group of groups) {
+    if (group.items.some((item) => isActivePath(pathname, item.href))) {
+      return group.title;
+    }
+  }
+  return null;
+}
+
+/**
+ * مجموعه گروه‌های باز در یک لحظه: رأی صریح کاربر (باز/بسته) مقدم است؛
+ * اگر کاربر برای گروهی تصمیمی نگرفته باشد، گروهِ صفحه فعال باز است.
+ * این تابع خالص است تا رفتار منو بدون رندر قابل آزمون باشد.
+ */
+export function resolveOpenGroups(
+  pathname: string,
+  groups: Array<{ title: string; items: Array<{ href: string }> }>,
+  userOpen: Record<string, boolean>,
+): Record<string, boolean> {
+  const active = activeGroupTitle(pathname, groups);
+  const result: Record<string, boolean> = {};
+  for (const group of groups) {
+    result[group.title] = userOpen[group.title] ?? group.title === active;
+  }
+  return result;
+}
+
+/** کلید ذخیره حالت جمع‌شده Sidebar در localStorage */
+export const SIDEBAR_COLLAPSED_KEY = "tak.sidebar.collapsed";
+
+/** تغییر حالت جمع‌شده (فقط آیکونها) */
+export function nextCollapsed(current: boolean): boolean {
+  return !current;
 }

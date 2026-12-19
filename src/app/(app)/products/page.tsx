@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { Layers, Loader2, Pencil, Plus, RefreshCcw, Tag } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, Layers, Loader2, Pencil, Plus, RefreshCcw, Tag } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -8,18 +9,14 @@ import { formatJalali } from "@/lib/date/jalali";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { getAdminClient } from "@/lib/supabase/admin";
 import {
-  createCategoryAction,
   createProductAction,
   recalcCostsAction,
-  toggleCategoryAction,
   updateProductAction,
 } from "./actions";
 
 export const metadata = { title: "محصولات و منو" };
 
 const STATUS: Record<string, { tone: "success" | "danger"; text: string }> = {
-  "category-created": { tone: "success", text: "دسته‌بندی جدید ساخته شد." },
-  "category-updated": { tone: "success", text: "وضعیت دسته‌بندی به‌روزرسانی شد." },
   "product-created": { tone: "success", text: "محصول جدید ساخته شد." },
   "product-updated": { tone: "success", text: "محصول به‌روزرسانی شد." },
   "costs-recalculated": { tone: "success", text: "بهای تمام‌شده همه محصولات بازمحاسبه شد." },
@@ -62,6 +59,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   await requireAdminPage();
   const params = await searchParams;
   const statusKey = typeof params.status === "string" ? params.status : "";
+  const categoryFilter = typeof params.category === "string" ? params.category : "";
   const msg = STATUS[statusKey];
   const db = getAdminClient();
 
@@ -76,7 +74,9 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
     return <ErrorCard />;
   }
   const categories = (catsRes.data ?? []) as CategoryRow[];
-  const products = (prodsRes.data ?? []) as ProductRow[];
+  const allProducts = (prodsRes.data ?? []) as ProductRow[];
+  const products = categoryFilter ? allProducts.filter((p) => p.category_id === categoryFilter) : allProducts;
+  const filteredCategory = categoryFilter ? categories.find((c) => c.id === categoryFilter) : undefined;
   const history = (histRes.data ?? []) as PriceHistRow[];
   const costHistory = (costHistRes.data ?? []) as Array<{ id: string; entity_id: string | null; before: { cost?: number | null } | null; after: { cost?: number | null; reason?: string } | null; created_at: string }>;
   const catName = new Map(categories.map((c) => [c.id, c.name]));
@@ -86,6 +86,12 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   return (
     <div className="space-y-4">
       {msg ? <Notice tone={msg.tone} text={msg.text} /> : null}
+      {filteredCategory ? (
+        <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2 text-sm">
+          <span>نمایش محصولات دسته «{filteredCategory.name}» ({formatNumber(products.length)} محصول)</span>
+          <Link href="/products" className="text-xs font-medium text-primary hover:underline">نمایش همه</Link>
+        </div>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
@@ -118,25 +124,20 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         <Card>
           <CardHeader title="دسته‌بندی‌ها" description={`${categories.length} دسته`} actions={<Tag className="h-4 w-4 text-muted" />} />
           <CardBody className="space-y-3">
-            <form action={createCategoryAction} className="flex flex-wrap gap-2">
-              <input name="name" placeholder="نام دسته جدید" required maxLength={60} className={`${inputCls} flex-1`} />
-              <button type="submit" className={btnSecondary}><Plus className="h-4 w-4" /> افزودن</button>
-            </form>
-            <ul className="divide-y divide-border rounded-lg border border-border">
-              {categories.length === 0 ? <li className="px-3 py-3 text-xs text-muted">دسته‌بندی ثبت نشده است.</li> : null}
-              {categories.map((c) => (
-                <li key={c.id} className="flex items-center justify-between gap-2 px-3 py-2">
-                  <span className="flex items-center gap-2 text-sm">
+            <p className="text-xs text-muted">دسته‌بندی محصولات منو در صفحه اختصاصی «دسته‌بندی‌ها» مدیریت می‌شود: افزودن، ویرایش نام، ترتیب نمایش و فعال/غیرفعال.</p>
+            <ul className="flex flex-wrap gap-1.5">
+              {categories.slice(0, 12).map((c) => (
+                <li key={c.id}>
+                  <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] ${c.is_active ? "border-border bg-surface text-muted" : "border-border bg-background text-muted line-through"}`}>
                     {c.name}
-                    {c.is_active ? <Badge tone="success">فعال</Badge> : <Badge tone="neutral">غیرفعال</Badge>}
                   </span>
-                  <form action={toggleCategoryAction}>
-                    <input type="hidden" name="id" value={c.id} />
-                    <button className={btnTiny}>{c.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}</button>
-                  </form>
                 </li>
               ))}
+              {categories.length === 0 ? <li className="text-xs text-muted">دسته‌بندی ثبت نشده است.</li> : null}
             </ul>
+            <Link href="/categories" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+              مدیریت دسته‌بندی‌ها <ArrowLeft className="h-3 w-3" />
+            </Link>
           </CardBody>
         </Card>
 
@@ -287,4 +288,3 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
 const btnPrimary = "inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover";
 const btnSecondary = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:border-border-strong";
-const btnTiny = "rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground";

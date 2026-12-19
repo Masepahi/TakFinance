@@ -151,7 +151,12 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                     )}
                   </div>
 
-                  {ingredients.length === 0 ? <p className="text-xs text-warning">هنوز ماده اولیه‌ای ثبت نشده است. از صفحه انبار ماده اضافه کنید.</p> : (
+                  {ingredients.length === 0 ? (
+                    <p className="text-xs text-warning">
+                      هنوز ماده اولیه‌ای ثبت نشده است. از صفحه{" "}
+                      <Link href="/ingredients" className="underline">مواد اولیه</Link> ماده اضافه کنید.
+                    </p>
+                  ) : (
                     <form action={addRecipeItemAction} className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-background p-3">
                       <input type="hidden" name="productId" value={selected.id} />
                       <label className="min-w-[180px] flex-1 text-xs">

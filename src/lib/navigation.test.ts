@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   MODULE_COUNT,
   STAFF_ALLOWED_HREFS,
+  activeGroupTitle,
   allNavItems,
   canRoleAccessHref,
   moduleNavItems,
@@ -11,6 +12,7 @@ import {
   primaryMobileNavItems,
   primaryMobileNavItemsFor,
   requireNavItem,
+  resolveOpenGroups,
   visibleNavGroups,
 } from "./navigation";
 import { roadmap, STATUS_LABELS } from "./roadmap";
@@ -22,9 +24,9 @@ function pageExists(href: string): boolean {
 }
 
 describe("ناوبری — یکپارچگی با صفحه‌های واقعی", () => {
-  it("۱۳ ماژول اصلی داریم (طبق سند پروژه)", () => {
-    expect(MODULE_COUNT).toBe(13);
-    expect(moduleNavItems).toHaveLength(13);
+  it("۱۶ ماژول اصلی داریم (۱۳ قبلی + مواد اولیه، دسته‌بندی‌ها و گزارش مالی)", () => {
+    expect(MODULE_COUNT).toBe(16);
+    expect(moduleNavItems).toHaveLength(16);
   });
 
   it("برای هر آیتم ناوبری یک صفحه واقعی وجود دارد", () => {
@@ -143,7 +145,10 @@ describe("ناوبری — محدودسازی بر اساس نقش", () => {
       "/waste",
       "/products",
       "/recipes",
+      "/ingredients",
+      "/categories",
       "/expenses",
+      "/finance",
       "/analytics",
       "/break-even",
       "/backups",
@@ -204,5 +209,56 @@ describe("وضعیت پیاده‌سازی", () => {
 
   it("صفحه داشبورد هنوز در مرحله M6 است", () => {
     expect(requireNavItem("/").milestone).toBe("M6");
+  });
+});
+
+describe("منوی گروه‌بندی‌شده (زیرمنوی بازشونده)", () => {
+  const groups = visibleNavGroups("admin");
+
+  it("چهار گروه با عناوین پیشنهادی داریم", () => {
+    expect(groups.map((g) => g.title)).toEqual([
+      "عملیات روزانه",
+      "منو و محصولات",
+      "مالی و گزارش‌ها",
+      "مدیریت سیستم",
+    ]);
+  });
+
+  it("گروه فعال (صفحه جاری) را پیدا می‌کند و در بقیه موارد null برمی‌گرداند", () => {
+    expect(activeGroupTitle("/orders", groups)).toBe("عملیات روزانه");
+    expect(activeGroupTitle("/purchases", groups)).toBe("عملیات روزانه");
+    expect(activeGroupTitle("/ingredients", groups)).toBe("منو و محصولات");
+    expect(activeGroupTitle("/recipes", groups)).toBe("منو و محصولات");
+    expect(activeGroupTitle("/finance", groups)).toBe("مالی و گزارش‌ها");
+    expect(activeGroupTitle("/break-even", groups)).toBe("مالی و گزارش‌ها");
+    expect(activeGroupTitle("/", groups)).toBe("مدیریت سیستم");
+    expect(activeGroupTitle("/health", groups)).toBe("مدیریت سیستم");
+    expect(activeGroupTitle("/does-not-exist", groups)).toBeNull();
+  });
+
+  it("مسیر زیرمجموعه هم گروه خود را فعال می‌کند", () => {
+    expect(activeGroupTitle("/backups/123", groups)).toBe("مدیریت سیستم");
+  });
+
+  it("باز/بسته شدن گروه‌ها: پیش‌فرض فقط گروه فعال باز است", () => {
+    const open = resolveOpenGroups("/orders", groups, {});
+    expect(open["عملیات روزانه"]).toBe(true);
+    expect(open["منو و محصولات"]).toBe(false);
+    expect(open["مالی و گزارش‌ها"]).toBe(false);
+    expect(open["مدیریت سیستم"]).toBe(false);
+  });
+
+  it("رأی صریح کاربر بر پیش‌فرض فعال مقدم است (بستن گروه فعال ممکن است)", () => {
+    const open = resolveOpenGroups("/orders", groups, { "عملیات روزانه": false, "منو و محصولات": true });
+    expect(open["عملیات روزانه"]).toBe(false);
+    expect(open["منو و محصولات"]).toBe(true);
+    expect(open["مالی و گزارش‌ها"]).toBe(false);
+  });
+
+  it("کارمند فقط گروه عملیات روزانه را با دو آیتم می‌بیند", () => {
+    const staffGroups = visibleNavGroups("staff");
+    expect(staffGroups).toHaveLength(1);
+    expect(staffGroups[0].title).toBe("عملیات روزانه");
+    expect(staffGroups[0].items.map((i) => i.href)).toEqual(["/orders", "/purchases"]);
   });
 });

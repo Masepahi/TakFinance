@@ -71,3 +71,11 @@ body {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+
+/* عرض منوی کناری: با متغیر --sidebar-w توسط Sidebar (حالت جمع‌شده/باز) کنترل می‌شود */
+@media (min-width: 1024px) {
+  .lg-sidebar-offset {
+    padding-inline-start: var(--sidebar-w, 16rem);
+    transition: padding-inline-start 0.2s ease-out;
+  }
+}

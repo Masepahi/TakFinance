@@ -7,8 +7,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { SalesTrendChart } from "@/components/charts/charts";
 import { getCurrentUser } from "@/lib/auth/session";
-import { loadSalesReport } from "@/lib/data/reports";
-import { shiftDayKey, tehranTodayKey } from "@/lib/date/range";
+import { loadDashboardReports } from "@/lib/data/reports";
 import { isSupabaseConfigured } from "@/lib/env";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { moduleNavItems } from "@/lib/navigation";
@@ -34,12 +33,8 @@ async function DashboardGate() {
 
 async function DashboardContent() {
   await io();
-  const today = tehranTodayKey();
-  const [todayReport, monthReport, trendReport] = await Promise.all([
-    loadSalesReport(today, today),
-    loadSalesReport(`${today.slice(0, 8)}01`, today),
-    loadSalesReport(shiftDayKey(today, -13), today),
-  ]);
+  // سه گزارش (امروز/ماه/۱۴ روز) از یک بار خواندن مشترک — به جای ۳ بار کوئری کامل
+  const { today: todayReport, month: monthReport, trend: trendReport } = await loadDashboardReports();
   const topProducts = monthReport.products.slice(0, 5);
 
   return (

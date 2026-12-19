@@ -77,6 +77,65 @@ export async function toggleSupplierAction(formData: FormData): Promise<void> {
 }
 
 
+/**
+ * افزودن سریع قلم جدید هنگام خرید (مدیر و کارمند).
+ * نام تکراری در سطح پایگاه داده رد می‌شود (RPC مشترک با صفحه مواد اولیه).
+ * مقدار/قیمت اولیه وارد سبد خرید می‌شود؛ خودِ موجودی با ثبت همان فاکتور خرید
+ * افزایش می‌یابد (بدون دوباره‌کاری).
+ */
+export async function quickCreateIngredientAction(payload: {
+  name: string;
+  category?: string;
+  unit: string;
+  quantity: number;
+  unitPrice: number;
+  threshold: number;
+}): Promise<
+  | { ok: true; ingredient: { id: string; name: string; unit: "g" | "ml" | "unit"; category: string; averageCost: number } }
+  | { ok: false; error: string }
+> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "نشست شما منقضی شده است؛ دوباره وارد شوید." };
+  const name = String(payload?.name ?? "").trim().slice(0, 80);
+  const unit = String(payload?.unit ?? "");
+  const category = String(payload?.category ?? "").trim().slice(0, 40);
+  const quantity = Number(payload?.quantity);
+  const unitPrice = Number(payload?.unitPrice);
+  const threshold = Number(payload?.threshold);
+  if (name.length < 2) return { ok: false, error: "نام قلم را وارد کنید (حداقل ۲ حرف)." };
+  if (!["g", "ml", "unit"].includes(unit)) return { ok: false, error: "واحد پایه را انتخاب کنید." };
+  if (!Number.isFinite(quantity) || quantity <= 0) return { ok: false, error: "مقدار اولیه باید بزرگ‌تر از صفر باشد." };
+  if (!Number.isFinite(unitPrice) || unitPrice < 0) return { ok: false, error: "قیمت خرید نامعتبر است." };
+  if (!Number.isFinite(threshold) || threshold < 0) return { ok: false, error: "حد هشدار نامعتبر است." };
+
+  const supabase = await getServerClient();
+  const { data, error } = await supabase.rpc("quick_create_ingredient", {
+    p_name: name,
+    p_category: category || null,
+    p_unit: unit,
+    p_low_stock_threshold: threshold,
+  });
+  if (error || !data) {
+    const message = /تکراری/i.test(error?.message ?? "")
+      ? "ماده اولیه‌ای با همین نام قبلاً ثبت شده است."
+      : "ثبت قلم جدید ناموفق بود؛ دوباره تلاش کنید.";
+    return { ok: false, error: message };
+  }
+  revalidatePath("/purchases");
+  revalidatePath("/ingredients");
+  revalidatePath("/inventory");
+  return {
+    ok: true,
+    ingredient: {
+      id: String(data),
+      name,
+      unit: unit as "g" | "ml" | "unit",
+      category: category || "عمومی",
+      averageCost: 0,
+    },
+  };
+}
+
 /** برگشت از خرید و اصلاح فاکتور (فقط مدیر) — اتمیک در پایگاه داده */
 export async function returnPurchaseItemAction(formData: FormData): Promise<void> {
   const user = await getCurrentUser();

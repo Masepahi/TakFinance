@@ -2,94 +2,90 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { logAudit } from "@/lib/auth/audit";
 import { getCurrentUser } from "@/lib/auth/session";
-import { friendlyError } from "@/lib/errors";
+import { jalaliInputToGregorianKey } from "@/lib/date/jalali-form";
+import { tehranTodayKey } from "@/lib/date/range";
 import { formText, isUuid, parseNumberInput } from "@/lib/format/parse";
-import { getAdminClient } from "@/lib/supabase/admin";
+import { getServerClient } from "@/lib/supabase/server";
 
-async function requireAdmin() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+function fail(message: string): never {
+  redirect("/inventory?error=" + encodeURIComponent(message.slice(0, 200)));
 }
 
 function refresh() {
   revalidatePath("/inventory");
+  revalidatePath("/ingredients");
   revalidatePath("/recipes");
-  revalidatePath("/purchases");
+  revalidatePath("/products");
   revalidatePath("/");
 }
 
-export async function createIngredientAction(formData: FormData): Promise<void> {
-  await requireAdmin();
-  const name = formText(formData, "name", 80);
-  const unit = formText(formData, "unit", 10);
-  const threshold = parseNumberInput(formData.get("threshold"));
-  if (name.length < 2 || !["g", "ml", "unit"].includes(unit)) redirect("/inventory?status=error-invalid");
-  const db = getAdminClient();
-  const { error } = await db.from("ingredients").insert({
-    name,
-    unit,
-    low_stock_threshold: Number.isFinite(threshold) && threshold >= 0 ? threshold : 0,
-  });
-  if (error) redirect("/inventory?status=error-save");
-  refresh();
-  redirect("/inventory?status=ingredient-created");
-}
-
-export async function updateIngredientAction(formData: FormData): Promise<void> {
-  await requireAdmin();
-  const id = formText(formData, "id", 40);
-  if (!isUuid(id)) redirect("/inventory?status=error-invalid");
-  const threshold = parseNumberInput(formData.get("threshold"));
-  const name = formText(formData, "name", 80);
-  if (name.length < 2 || !Number.isFinite(threshold) || threshold < 0) redirect("/inventory?status=error-invalid");
-  const db = getAdminClient();
-  // default_supplier_id عمداً دست‌نخورده می‌ماند تا اطلاعات تاریخی تأمین‌کننده حفظ شود
-  const { error } = await db.from("ingredients").update({
-    name,
-    low_stock_threshold: threshold,
-    is_active: formData.get("isActive") === "on",
-  }).eq("id", id);
-  if (error) redirect("/inventory?status=error-save");
-  refresh();
-  redirect("/inventory?status=ingredient-updated");
-}
-
-export async function addPackSizeAction(formData: FormData): Promise<void> {
-  await requireAdmin();
-  const ingredientId = formText(formData, "ingredientId", 40);
-  const label = formText(formData, "label", 40);
-  const baseQty = parseNumberInput(formData.get("baseQuantity"));
-  if (!isUuid(ingredientId) || label.length < 1 || !Number.isFinite(baseQty) || baseQty <= 0) redirect("/inventory?status=error-invalid");
-  const db = getAdminClient();
-  const { error } = await db.from("ingredient_pack_sizes").insert({
-    ingredient_id: ingredientId,
-    label,
-    base_quantity: baseQty,
-  });
-  if (error) redirect(`/inventory?status=${error.code === "23505" ? "error-duplicate" : "error-save"}`);
-  refresh();
-  redirect("/inventory?status=pack-added");
-}
-
+/**
+ * اصلاح موجودی بر اساس مقدار واقعی به واحد پایه هر ماده.
+ * - تاریخ شمسی ورودی (فیلد پنهان میلادی) به timestamptz تبدیل می‌شود.
+ * - مقدار نهایی در سرور دوباره محاسبه و از منفی شدن جلوگیری می‌شود
+ *   (خطای نهایی هم در _consume_stock در پایگاه داده قفل است).
+ * - تاریخچه در inventory_movements با occurred_at ثبت می‌شود.
+ */
 export async function adjustInventoryAction(formData: FormData): Promise<void> {
-  await requireAdmin();
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (user.role !== "admin") redirect("/orders");
+
   const ingredientId = formText(formData, "ingredientId", 40);
-  const delta = parseNumberInput(formData.get("delta"));
+  const direction = formText(formData, "direction", 10);
+  const amount = parseNumberInput(formData.get("amount"));
   const reason = formText(formData, "reason", 200);
-  if (!isUuid(ingredientId) || !Number.isFinite(delta) || delta === 0 || reason.length < 2) redirect("/inventory?status=error-invalid");
-  const db = getAdminClient();
-  const { error } = await db.rpc("adjust_inventory", {
+  const dateRaw = formText(formData, "adjustedDate", 10);
+
+  if (!isUuid(ingredientId)) fail("ماده اولیه انتخابی معتبر نیست.");
+  if (direction !== "increase" && direction !== "decrease") fail("نوع اصلاح را انتخاب کنید.");
+  if (!Number.isFinite(amount) || amount <= 0) fail("مقدار اصلاح باید عددی بزرگ‌تر از صفر باشد.");
+  if (reason.length < 2) fail("دلیل اصلاح موجودی الزامی است.");
+  const adjustedDate = dateRaw ? jalaliInputToGregorianKey(dateRaw) : null;
+  if (dateRaw && !adjustedDate) fail("تاریخ اصلاح شمسی معتبر نیست.");
+  const dateKey = adjustedDate ?? tehranTodayKey();
+
+  const supabase = await getServerClient();
+
+  // اعتبارسنجی سمت سرور: موجودی فعلی و مقدار نهایی (جلوگیری از منفی شدن)
+  const { data: ing } = await supabase
+    .from("ingredients")
+    .select("id, name, unit")
+    .eq("id", ingredientId)
+    .maybeSingle();
+  if (!ing) fail("ماده اولیه انتخابی پیدا نشد.");
+  const { data: stockRows } = await supabase
+    .from("inventory_items")
+    .select("quantity")
+    .eq("ingredient_id", ingredientId)
+    .gt("quantity", 0);
+  const currentQty = (stockRows ?? []).reduce((s, r) => s + Number(r.quantity), 0);
+  const delta = direction === "increase" ? amount : -amount;
+  if (currentQty + delta < 0) {
+    fail(`موجودی کافی نیست؛ موجودی فعلی ${currentQty} است و کاهش ${amount} باعث منفی شدن می‌شود.`);
+  }
+
+  const { error } = await supabase.rpc("adjust_inventory_dated", {
     p_ingredient_id: ingredientId,
     p_delta: delta,
     p_reason: reason,
-    p_packaging_type: formText(formData, "packagingType", 10) === "sealed" ? "sealed" : "opened",
-    p_unit_count: Math.max(Math.trunc(parseNumberInput(formData.get("unitCount")) || 1), 1),
-    p_pack_size_id: isUuid(formText(formData, "packSizeId", 40)) ? formText(formData, "packSizeId", 40) : null,
-    p_expiry_date: formText(formData, "expiryDate", 10) || null,
+    p_adjusted_date: dateKey,
   });
-  if (error) redirect("/inventory?error=" + encodeURIComponent(friendlyError(error.message, "اصلاح موجودی ناموفق بود؛ مقدار و موجودی فعلی را بررسی کنید.")));
+  if (error) {
+    fail(
+      /موجودی کافی/i.test(error.message)
+        ? error.message
+        : "اصلاح موجودی ناموفق بود؛ مقدار و موجودی فعلی را بررسی کنید.",
+    );
+  }
+  await logAudit({
+    action: "adjust",
+    entityType: "inventory",
+    entityId: ingredientId,
+    after: { delta, date: dateKey, reason, final: currentQty + delta },
+  });
   refresh();
   redirect("/inventory?status=adjusted");
 }

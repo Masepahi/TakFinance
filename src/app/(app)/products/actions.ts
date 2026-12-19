@@ -19,36 +19,6 @@ function refresh() {
   revalidatePath("/");
 }
 
-export async function createCategoryAction(formData: FormData): Promise<void> {
-  await requireAdmin();
-  const name = formText(formData, "name", 60);
-  if (name.length < 2) redirect("/products?status=error-name");
-  const db = getAdminClient();
-  const { error } = await db.from("categories").insert({
-    name,
-    description: formText(formData, "description", 200) || null,
-    sort_order: Math.trunc(parseNumberInput(formData.get("sortOrder")) || 0),
-  });
-  if (error) {
-    redirect(`/products?status=${error.code === "23505" ? "error-duplicate" : "error-save"}`);
-  }
-  refresh();
-  redirect("/products?status=category-created");
-}
-
-export async function toggleCategoryAction(formData: FormData): Promise<void> {
-  await requireAdmin();
-  const id = formText(formData, "id", 40);
-  if (!isUuid(id)) redirect("/products?status=error-invalid");
-  const db = getAdminClient();
-  const { data: cat } = await db.from("categories").select("is_active").eq("id", id).maybeSingle();
-  if (!cat) redirect("/products?status=error-not-found");
-  const { error } = await db.from("categories").update({ is_active: !cat.is_active }).eq("id", id);
-  if (error) redirect("/products?status=error-save");
-  refresh();
-  redirect("/products?status=category-updated");
-}
-
 function productPayload(formData: FormData) {
   const name = formText(formData, "name", 100);
   const price = parseNumberInput(formData.get("price"));

@@ -34,10 +34,13 @@ $routes = @(
   @{ Path = "/orders";       Marker = "ثبت سفارش" }
   @{ Path = "/products";     Marker = "محصولات و منو" }
   @{ Path = "/recipes";      Marker = "دستور پخت" }
+  @{ Path = "/ingredients";  Marker = "مواد اولیه" }
+  @{ Path = "/categories";   Marker = "دسته‌بندی‌ها" }
   @{ Path = "/inventory";    Marker = "انبار" }
-  @{ Path = "/purchases";    Marker = "خرید و تأمین‌کنندگان" }
+  @{ Path = "/purchases";    Marker = "خرید" }
   @{ Path = "/waste";        Marker = "ضایعات" }
   @{ Path = "/expenses";     Marker = "هزینه‌ها" }
+  @{ Path = "/finance";      Marker = "درآمد و گزارش مالی" }
   @{ Path = "/analytics";    Marker = "گزارش‌ها و تحلیل فروش" }
   @{ Path = "/break-even";   Marker = "تحلیل سر به سر" }
   @{ Path = "/backups";      Marker = "پشتیبان‌گیری" }

@@ -1,8 +1,9 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronUp, Minus, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Minus, Plus, Search, ShoppingCart, Trash2, Wheat } from "lucide-react";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
+import { parseNumberInput } from "@/lib/format/parse";
 import {
   addIngredientToCart,
   changeCartLineQuantity,
@@ -15,7 +16,7 @@ import {
   type BaseUnit,
   type PurchaseUnit,
 } from "@/lib/purchases/convert";
-import { createPurchaseAction } from "./actions";
+import { createPurchaseAction, quickCreateIngredientAction } from "./actions";
 
 export interface PurchaseIngredient {
   id: string;
@@ -49,20 +50,67 @@ export function PurchaseForm({
   const [paid, setPaid] = useState("");
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
-  const ingMap = useMemo(() => new Map(ingredients.map((i) => [i.id, i])), [ingredients]);
+  // افزودن سریع قلم جدید (در همان لحظه خرید)
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [quickError, setQuickError] = useState("");
+  const [quickSaving, setQuickSaving] = useState(false);
+  const [quick, setQuick] = useState({ name: "", category: "", unit: "g" as BaseUnit, quantity: "", unitPrice: "", threshold: "" });
+  const [extra, setExtra] = useState<PurchaseIngredient[]>([]);
+
+  const allIngredients = useMemo(() => [...ingredients, ...extra], [ingredients, extra]);
+  const ingMap = useMemo(() => new Map(allIngredients.map((i) => [i.id, i])), [allIngredients]);
   const categories = useMemo(
-    () => [...new Set(ingredients.map((i) => i.category || "عمومی"))],
-    [ingredients],
+    () => [...new Set(allIngredients.map((i) => i.category || "عمومی"))],
+    [allIngredients],
   );
   const visible = useMemo(() => {
     const q = search.trim();
-    return ingredients.filter(
+    return allIngredients.filter(
       (i) => (category === "all" || (i.category || "عمومی") === category) && (!q || i.name.includes(q)),
     );
-  }, [ingredients, category, search]);
+  }, [allIngredients, category, search]);
 
   const addIngredient = (ing: PurchaseIngredient) => {
     setLines((cur) => addIngredientToCart(cur, ing, `${ing.id}-${Date.now()}-${cur.length}`));
+  };
+
+  /** ثبت سریع قلم جدید و افزودن فوری آن به سبد خرید */
+  const submitQuick = async () => {
+    if (quickSaving) return;
+    setQuickError("");
+    const quantity = parseNumberInput(quick.quantity);
+    const unitPrice = parseNumberInput(quick.unitPrice);
+    const threshold = quick.threshold.trim() === "" ? 0 : parseNumberInput(quick.threshold);
+    if (quick.name.trim().length < 2) { setQuickError("نام قلم را وارد کنید."); return; }
+    if (!Number.isFinite(quantity) || quantity <= 0) { setQuickError("مقدار اولیه باید بزرگ‌تر از صفر باشد."); return; }
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) { setQuickError("قیمت خرید را وارد کنید."); return; }
+    if (!Number.isFinite(threshold) || threshold < 0) { setQuickError("حد هشدار نامعتبر است."); return; }
+
+    setQuickSaving(true);
+    try {
+      const res = await quickCreateIngredientAction({
+        name: quick.name,
+        category: quick.category,
+        unit: quick.unit,
+        quantity,
+        unitPrice,
+        threshold,
+      });
+      if (!res.ok) { setQuickError(res.error); return; }
+      const ing = res.ingredient;
+      setExtra((cur) => [...cur, ing]);
+      setLines((cur) => {
+        const key = `${ing.id}-${Date.now()}-new`;
+        const base = addIngredientToCart(cur, ing, key);
+        return base.map((l) => (l.key === key ? { ...l, quantity: String(quantity), unit_price: String(unitPrice) } : l));
+      });
+      setQuick((cur) => ({ ...cur, name: "", quantity: "", unitPrice: "" }));
+      setQuickOpen(false);
+    } catch {
+      setQuickError("ثبت قلم جدید ناموفق بود؛ دوباره تلاش کنید.");
+    } finally {
+      setQuickSaving(false);
+    }
   };
   const updateLine = (key: string, patch: Partial<PurchaseCartLine>) =>
     setLines((cur) => cur.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -203,6 +251,57 @@ export function PurchaseForm({
           {categories.map((c) => (
             <button key={c} type="button" onClick={() => setCategory(c)} className={`rounded-full border px-3 py-1.5 text-xs ${category === c ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-muted hover:text-foreground"}`}>{c}</button>
           ))}
+        </div>
+
+        <div className="rounded-lg border border-dashed border-border p-2.5">
+          {!quickOpen ? (
+            <button
+              type="button"
+              onClick={() => { setQuickOpen(true); setQuickError(""); }}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+            >
+              <Wheat className="h-4 w-4" /> افزودن قلم جدید (اگر در فهرست نیست)
+            </button>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold">قلم جدید — ماده اولیه</p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <label className="text-[11px]"><span className="mb-1 block">نام قلم</span>
+                  <input value={quick.name} onChange={(e) => setQuick((c) => ({ ...c, name: e.target.value }))} placeholder="مثلاً خامه صبحانه" className={inputCls} />
+                </label>
+                <label className="text-[11px]"><span className="mb-1 block">دسته‌بندی</span>
+                  <input list="purchase-ingredient-categories" value={quick.category} onChange={(e) => setQuick((c) => ({ ...c, category: e.target.value }))} placeholder="مثلاً لبنیات" className={inputCls} />
+                </label>
+                <datalist id="purchase-ingredient-categories">
+                  {categories.map((c) => <option key={c} value={c} />)}
+                </datalist>
+                <label className="text-[11px]"><span className="mb-1 block">واحد پایه</span>
+                  <select value={quick.unit} onChange={(e) => setQuick((c) => ({ ...c, unit: e.target.value as BaseUnit }))} className={inputCls}>
+                    <option value="g">گرم</option>
+                    <option value="ml">میلی‌لیتر</option>
+                    <option value="unit">عدد</option>
+                  </select>
+                </label>
+                <label className="text-[11px]"><span className="mb-1 block">مقدار اولیه (در واحد خرید)</span>
+                  <input dir="ltr" inputMode="decimal" value={quick.quantity} onChange={(e) => setQuick((c) => ({ ...c, quantity: e.target.value }))} placeholder="مثلاً 2" className={inputCls} />
+                </label>
+                <label className="text-[11px]"><span className="mb-1 block">قیمت خرید (تومان)</span>
+                  <input dir="ltr" inputMode="decimal" value={quick.unitPrice} onChange={(e) => setQuick((c) => ({ ...c, unitPrice: e.target.value }))} placeholder="مثلاً 450000" className={inputCls} />
+                </label>
+                <label className="text-[11px]"><span className="mb-1 block">حد هشدار موجودی</span>
+                  <input dir="ltr" inputMode="decimal" value={quick.threshold} onChange={(e) => setQuick((c) => ({ ...c, threshold: e.target.value }))} placeholder="اختیاری" className={inputCls} />
+                </label>
+              </div>
+              {quickError ? <p className="text-[11px] text-danger">{quickError}</p> : null}
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={submitQuick} disabled={quickSaving} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-50">
+                  <Wheat className="h-3.5 w-3.5" /> {quickSaving ? "در حال ثبت…" : "ثبت و افزودن به سبد"}
+                </button>
+                <button type="button" onClick={() => { setQuickOpen(false); setQuickError(""); }} className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:text-foreground">انصراف</button>
+              </div>
+              <p className="text-[10px] text-muted">نام تکراری پذیرفته نمی‌شود؛ موجودی با ثبت همین فاکتور خرید افزایش می‌یابد.</p>
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">

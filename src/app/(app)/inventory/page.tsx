@@ -1,42 +1,38 @@
 import { Suspense } from "react";
-import { Boxes, Loader2, Plus, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import Link from "next/link";
+import { Boxes, Loader2, History, SlidersHorizontal, TriangleAlert, Wheat } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatJalali } from "@/lib/date/jalali";
+import { tehranTodayKey } from "@/lib/date/range";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { getAdminClient } from "@/lib/supabase/admin";
-import { addPackSizeAction, adjustInventoryAction, createIngredientAction, updateIngredientAction } from "./actions";
+import { AdjustForm } from "./adjust-form";
 
 export const metadata = { title: "انبار" };
 
 const UNIT_LABELS: Record<string, string> = { g: "گرم", ml: "میلی‌لیتر", unit: "عدد" };
 const MOVE_LABELS: Record<string, string> = { purchase: "خرید", usage: "مصرف", waste: "ضایعات", adjustment: "اصلاح", return: "برگشت" };
-
-interface IngredientRow { id: string; name: string; unit: string; low_stock_threshold: number; average_cost: number; default_supplier_id: string | null; is_active: boolean; }
-interface InvItemRow { id: string; ingredient_id: string; packaging_type: string; quantity: number; unit_count: number; pack_size_id: string | null; expiry_date: string | null; }
-interface PackRow { id: string; ingredient_id: string; label: string; base_quantity: number; }
-interface MovementRow { id: string; ingredient_id: string; movement_type: string; quantity: number; unit_cost: number; reference_type: string | null; reason: string | null; created_at: string; }
-
 const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
-const btnPrimary = "inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover";
-const btnTiny = "rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground";
+const btnSecondary = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:border-border-strong";
 
 const MESSAGES: Record<string, { ok: boolean; text: string }> = {
-  "ingredient-created": { ok: true, text: "ماده اولیه ثبت شد." },
-  "ingredient-updated": { ok: true, text: "مشخصات ماده به‌روزرسانی شد." },
-  "pack-added": { ok: true, text: "اندازه بسته‌بندی اضافه شد." },
-  adjusted: { ok: true, text: "موجودی اصلاح شد." },
-  "error-invalid": { ok: false, text: "ورودی نامعتبر است." },
-  "error-duplicate": { ok: false, text: "این اندازه بسته قبلاً ثبت شده است." },
-  "error-save": { ok: false, text: "ذخیره تغییرات ناموفق بود." },
+  adjusted: { ok: true, text: "موجودی اصلاح شد و در تاریخچه انبار ثبت گردید." },
 };
+
+interface IngredientRow { id: string; name: string; unit: string; category: string | null; average_cost: number; low_stock_threshold: number; is_active: boolean; }
+interface InvItemRow { ingredient_id: string; packaging_type: string; quantity: number; expiry_date: string | null; }
+interface MovementRow { id: string; ingredient_id: string; movement_type: string; quantity: number; unit_cost: number; reason: string | null; occurred_at: string; }
 
 export default function InventoryPage({ searchParams }: PageProps<"/inventory">) {
   return (
     <>
-      <PageHeader title="انبار" description="موجودی مواد اولیه، بسته‌بندی فیزیکی، حد هشدار و تاریخچه حرکت‌ها" />
+      <PageHeader
+        title="انبار"
+        description="فهرست موجودی بر اساس واحد پایه هر ماده، اصلاح موجودی با تاریخ شمسی و تاریخچه حرکت‌ها"
+      />
       <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری…</div>}>
         <Content searchParams={searchParams} />
       </Suspense>
@@ -49,167 +45,192 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const params = await searchParams;
   const statusKey = typeof params.status === "string" ? params.status : "";
   const errorMsg = typeof params.error === "string" ? params.error : "";
-  const status = errorMsg ? { ok: false, text: errorMsg } : MESSAGES[statusKey] ?? (statusKey.startsWith("error-") ? { ok: false, text: "عملیات ناموفق بود؛ موجودی یا ورودی را بررسی کنید." } : null);
+  const query = typeof params.q === "string" ? params.q.trim() : "";
+  const catFilter = typeof params.cat === "string" ? params.cat : "";
+  const status = errorMsg
+    ? { ok: false, text: errorMsg }
+    : statusKey
+      ? MESSAGES[statusKey] ?? null
+      : null;
+
   const db = getAdminClient();
-  const [ingRes, invRes, packRes, movRes] = await Promise.all([
-    db.from("ingredients").select("id, name, unit, low_stock_threshold, average_cost, default_supplier_id, is_active").order("name"),
-    db.from("inventory_items").select("id, ingredient_id, packaging_type, quantity, unit_count, pack_size_id, expiry_date"),
-    db.from("ingredient_pack_sizes").select("id, ingredient_id, label, base_quantity"),
-    db.from("inventory_movements").select("id, ingredient_id, movement_type, quantity, unit_cost, reference_type, reason, created_at").order("created_at", { ascending: false }).limit(40),
+  // سازگاری با محیطی که هنوز مهاجرت دسته‌بندی را اجرا نکرده است
+  let ingredientRows: IngredientRow[] = [];
+  const full = await db.from("ingredients").select("id, name, unit, category, average_cost, low_stock_threshold, is_active").order("name");
+  if (!full.error) {
+    ingredientRows = (full.data ?? []) as IngredientRow[];
+  } else {
+    const fallback = await db.from("ingredients").select("id, name, unit, average_cost, low_stock_threshold, is_active").order("name");
+    ingredientRows = ((fallback.data ?? []) as Array<Omit<IngredientRow, "category">>).map((i) => ({ ...i, category: null }));
+  }
+  const [invRes, movRes] = await Promise.all([
+    db.from("inventory_items").select("ingredient_id, packaging_type, quantity, expiry_date").gt("quantity", 0),
+    (async () => {
+      const full = await db.from("inventory_movements").select("id, ingredient_id, movement_type, quantity, unit_cost, reason, occurred_at").order("occurred_at", { ascending: false }).limit(40);
+      if (!full.error) return full;
+      // سازگاری قبل از اجرای مهاجرت تاریخ واقعی حرکت‌ها
+      return db.from("inventory_movements").select("id, ingredient_id, movement_type, quantity, unit_cost, reason, created_at as occurred_at").order("created_at", { ascending: false }).limit(40);
+    })(),
   ]);
-  const ingredients = (ingRes.data ?? []) as IngredientRow[];
   const invItems = (invRes.data ?? []) as InvItemRow[];
-  const packs = (packRes.data ?? []) as PackRow[];
   const movements = (movRes.data ?? []) as MovementRow[];
-  const ingMap = new Map(ingredients.map((i) => [i.id, i]));
-  const stockFor = (id: string) => invItems.filter((x) => x.ingredient_id === id && x.quantity > 0);
-  const totalValue = ingredients.reduce((sum, ing) => sum + stockFor(ing.id).reduce((s, x) => s + x.quantity, 0) * ing.average_cost, 0);
-  const lowStock = ingredients.filter((i) => i.is_active && i.low_stock_threshold > 0 && stockFor(i.id).reduce((s, x) => s + x.quantity, 0) <= i.low_stock_threshold);
+  const ingMap = new Map(ingredientRows.map((i) => [i.id, i]));
+
+  const stockOf = (id: string) => invItems.filter((x) => x.ingredient_id === id).reduce((s, x) => s + Number(x.quantity), 0);
+  const categories = [...new Set(ingredientRows.map((i) => i.category || "عمومی"))].sort((a, b) => a.localeCompare(b, "fa"));
+  const visible = ingredientRows.filter(
+    (i) => (!query || i.name.includes(query)) && (!catFilter || (i.category || "عمومی") === catFilter),
+  );
+  const activeRows = ingredientRows.filter((i) => i.is_active);
+  const totalValue = ingredientRows.reduce((s, i) => s + stockOf(i.id) * Number(i.average_cost), 0);
+  const lowStock = activeRows.filter((i) => Number(i.low_stock_threshold) > 0 && stockOf(i.id) <= Number(i.low_stock_threshold));
+  const outOfStock = activeRows.filter((i) => stockOf(i.id) <= 0);
   const expiring = invItems.filter((x) => x.expiry_date && x.quantity > 0).sort((a, b) => (a.expiry_date ?? "").localeCompare(b.expiry_date ?? "")).slice(0, 8);
+
+  const adjustIngredients = activeRows.map((i) => ({ id: i.id, name: i.name, unit: i.unit, currentQty: stockOf(i.id) }));
 
   return (
     <div className="space-y-4">
-      {status ? <div className={`rounded-lg border px-3 py-2.5 text-sm ${status.ok ? "border-success/20 bg-success-soft text-success" : "border-danger/20 bg-danger-soft text-danger"}`}>{status.text}</div> : null}
+      {status ? (
+        <div className={`rounded-lg border px-3 py-2.5 text-sm ${status.ok ? "border-success/20 bg-success-soft text-success" : "border-danger/20 bg-danger-soft text-danger"}`}>{status.text}</div>
+      ) : null}
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card><CardBody><p className="text-xs text-muted">ارزش کل موجودی انبار</p><p className="mt-1 text-lg font-bold">{formatToman(totalValue)}</p></CardBody></Card>
-        <Card><CardBody><p className="text-xs text-muted">مواد زیر حد هشدار</p><p className={`mt-1 text-lg font-bold ${lowStock.length > 0 ? "text-danger" : ""}`}>{formatNumber(lowStock.length)}</p></CardBody></Card>
-        <Card><CardBody><p className="text-xs text-muted">تعداد مواد اولیه فعال</p><p className="mt-1 text-lg font-bold">{formatNumber(ingredients.filter((i) => i.is_active).length)}</p></CardBody></Card>
+        <Card><CardBody><p className="text-xs text-muted">زیر حد هشدار</p><p className={`mt-1 text-lg font-bold ${lowStock.length > 0 ? "text-warning" : ""}`}>{formatNumber(lowStock.length)} ماده</p></CardBody></Card>
+        <Card><CardBody><p className="text-xs text-muted">ناموجود</p><p className={`mt-1 text-lg font-bold ${outOfStock.length > 0 ? "text-danger" : ""}`}>{formatNumber(outOfStock.length)} ماده</p></CardBody></Card>
+        <Card><CardBody><p className="text-xs text-muted">مواد اولیه فعال</p><p className="mt-1 text-lg font-bold">{formatNumber(activeRows.length)}</p></CardBody></Card>
       </div>
 
-      {lowStock.length > 0 ? (
+      {lowStock.length > 0 || outOfStock.length > 0 ? (
         <div className="flex flex-wrap items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2.5 text-xs leading-5 text-warning">
           <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>کمبود موجودی: {lowStock.map((i) => i.name).join("، ")}</span>
+          <span>
+            {outOfStock.length > 0 ? `ناموجود: ${outOfStock.map((i) => i.name).join("، ")}. ` : ""}
+            {lowStock.length > 0 ? `زیر حد هشدار: ${lowStock.map((i) => i.name).join("، ")}.` : ""}
+          </span>
         </div>
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
-          <CardHeader title="ماده اولیه جدید" description="واحد پایه برای موجودی و دستور پخت استفاده می‌شود." />
-          <CardBody>
-            <form action={createIngredientAction} className="space-y-2.5">
-              <input name="name" required placeholder="نام ماده (مثلاً دانه قهوه)" className={inputCls} />
-              <div className="grid grid-cols-2 gap-2">
-                <select name="unit" className={inputCls} aria-label="واحد پایه">
-                  <option value="g">گرم (g)</option><option value="ml">میلی‌لیتر (ml)</option><option value="unit">عدد (unit)</option>
-                </select>
-                <input name="threshold" placeholder="حد هشدار" inputMode="decimal" dir="ltr" className={inputCls} />
-              </div>
-              <button className={btnPrimary}><Plus className="h-4 w-4" /> افزودن ماده</button>
+          <CardHeader title="فهرست موجودی" description="جست‌وجو و فیلتر بر اساس نام و دسته‌بندی" actions={<Boxes className="h-4 w-4 text-muted" />} />
+          <CardBody className="space-y-3">
+            <form method="get" className="flex flex-wrap gap-2">
+              <input name="q" defaultValue={query} placeholder="جست‌وجوی نام…" className={`${inputCls} w-40 flex-1`} />
+              <select name="cat" defaultValue={catFilter} className={`${inputCls} w-36`}>
+                <option value="">همه دسته‌ها</option>
+                {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+              <button className={btnSecondary}>اعمال</button>
+              {query || catFilter ? <Link href="/inventory" className={btnSecondary}>پاک‌سازی</Link> : null}
             </form>
-            <p className="mt-2 text-[11px] text-muted">موجودی اولیه را می‌توانید از طریق «اصلاح موجودی» یا ثبت خرید اضافه کنید.</p>
+
+            <div className="max-h-[520px] overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border bg-background text-xs text-muted">
+                    <th className="px-2 py-2 text-start font-medium">ماده</th>
+                    <th className="px-2 py-2 text-start font-medium">موجودی</th>
+                    <th className="px-2 py-2 text-start font-medium">ارزش</th>
+                    <th className="px-2 py-2 text-start font-medium">وضعیت</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.length === 0 ? <tr><td colSpan={4} className="px-3 py-5 text-center text-xs text-muted">ماده‌ای یافت نشد.</td></tr> : null}
+                  {visible.map((ing) => {
+                    const qty = stockOf(ing.id);
+                    const low = ing.is_active && Number(ing.low_stock_threshold) > 0 && qty <= Number(ing.low_stock_threshold);
+                    return (
+                      <tr key={ing.id} className="border-b border-border last:border-0">
+                        <td className="px-2 py-2">
+                          <p className="text-sm font-medium">{ing.name}</p>
+                          <p className="text-[11px] text-muted">{ing.category || "عمومی"} · {formatToman(ing.average_cost)}/{UNIT_LABELS[ing.unit]}</p>
+                        </td>
+                        <td className="whitespace-nowrap px-2 py-2 text-sm">
+                          <span className={qty <= 0 ? "font-semibold text-danger" : low ? "font-semibold text-warning" : "font-semibold"}>
+                            {formatNumber(qty, { fractionDigits: 3 })}
+                          </span>
+                          <span className="text-[11px] text-muted"> {UNIT_LABELS[ing.unit]}</span>
+                        </td>
+                        <td className="whitespace-nowrap px-2 py-2 text-xs text-muted">{formatToman(qty * Number(ing.average_cost))}</td>
+                        <td className="px-2 py-2">
+                          {!ing.is_active ? <Badge tone="neutral">غیرفعال</Badge>
+                            : qty <= 0 ? <Badge tone="danger">ناموجود</Badge>
+                            : low ? <Badge tone="warning">کم‌موجودی</Badge>
+                            : <Badge tone="success">مناسب</Badge>}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <Link href="/ingredients" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+              <Wheat className="h-3.5 w-3.5" /> مدیریت مشخصات و افزودن ماده اولیه
+            </Link>
           </CardBody>
         </Card>
 
         <Card className="lg:col-span-2">
-          <CardHeader title={`موجودی مواد (${formatNumber(ingredients.length)})`} description="موجودی کل، بسته‌های بسته/باز، میانگین بهای خرید و عملیات" actions={<Boxes className="h-4 w-4 text-muted" />} />
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
-              <thead><tr className="border-b border-border bg-background text-xs text-muted"><th className="px-3 py-2.5 text-start font-medium">ماده</th><th className="px-3 py-2.5 text-start font-medium">موجودی کل</th><th className="px-3 py-2.5 text-start font-medium">بسته‌ها (بسته/باز)</th><th className="px-3 py-2.5 text-start font-medium">میانگین بها</th><th className="px-3 py-2.5 text-start font-medium">عملیات</th></tr></thead>
-              <tbody>
-                {ingredients.length === 0 ? <tr><td colSpan={5} className="px-4 py-6 text-center text-muted">ماده اولیه‌ای ثبت نشده است.</td></tr> : null}
-                {ingredients.map((ing) => {
-                  const rows = stockFor(ing.id);
-                  const qty = rows.reduce((s, x) => s + x.quantity, 0);
-                  const sealed = rows.filter((x) => x.packaging_type === "sealed").reduce((s, x) => s + x.unit_count, 0);
-                  const opened = rows.filter((x) => x.packaging_type === "opened").reduce((s, x) => s + x.unit_count, 0);
-                  const low = ing.is_active && ing.low_stock_threshold > 0 && qty <= ing.low_stock_threshold;
-                  const myPacks = packs.filter((p) => p.ingredient_id === ing.id);
-                  return (
-                    <tr key={ing.id} className="border-b border-border align-top last:border-0">
-                      <td className="px-3 py-3">
-                        <p className="flex items-center gap-2 font-medium">{ing.name} {!ing.is_active ? <Badge tone="neutral">غیرفعال</Badge> : null}</p>
-                        <p className="text-xs text-muted">حد هشدار {formatNumber(ing.low_stock_threshold)} {UNIT_LABELS[ing.unit]}</p>
-                      </td>
-                      <td className="px-3 py-3">
-                        <span className={low ? "font-semibold text-danger" : "font-semibold"}>{formatNumber(qty)} {UNIT_LABELS[ing.unit]}</span>
-                        {low ? <p className="text-[11px] text-danger">کمبود موجودی</p> : null}
-                      </td>
-                      <td className="px-3 py-3 text-xs">{formatNumber(sealed)} بسته · {formatNumber(opened)} باز</td>
-                      <td className="whitespace-nowrap px-3 py-3 text-xs">{formatNumber(ing.average_cost, { fractionDigits: 2 })} تومان / {UNIT_LABELS[ing.unit]}</td>
-                      <td className="px-3 py-3">
-                        <details>
-                          <summary className="inline-flex cursor-pointer items-center gap-1 text-xs text-primary"><SlidersHorizontal className="h-3.5 w-3.5" /> مدیریت</summary>
-                          <div className="mt-2 w-72 space-y-3 rounded-lg border border-border bg-background p-3">
-                            <form action={adjustInventoryAction} className="space-y-2">
-                              <p className="text-[11px] font-semibold text-foreground">اصلاح موجودی (+ افزایش / − کاهش)</p>
-                              <input type="hidden" name="ingredientId" value={ing.id} />
-                              <div className="grid grid-cols-2 gap-2">
-                                <input name="delta" placeholder="مقدار ±" required dir="ltr" className={inputCls} />
-                                <select name="packagingType" className={inputCls} aria-label="نوع بسته"><option value="opened">باز</option><option value="sealed">بسته</option></select>
-                              </div>
-                              <div className="grid grid-cols-2 gap-2">
-                                <input name="unitCount" placeholder="تعداد بسته" defaultValue={1} dir="ltr" className={inputCls} />
-                                <input name="expiryDate" type="date" className={inputCls} aria-label="تاریخ انقضا" />
-                              </div>
-                              {myPacks.length > 0 ? <select name="packSizeId" className={inputCls} aria-label="اندازه بسته"><option value="">بدون اندازه بسته</option>{myPacks.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select> : null}
-                              <input name="reason" placeholder="دلیل اصلاح (الزامی)" required className={inputCls} />
-                              <button className={btnPrimary}>ثبت اصلاح</button>
-                            </form>
-                            <form action={updateIngredientAction} className="space-y-2 border-t border-border pt-2">
-                              <input type="hidden" name="id" value={ing.id} />
-                              <input name="name" defaultValue={ing.name} className={inputCls} aria-label="نام" />
-                              <div className="grid grid-cols-1 gap-2">
-                                <input name="threshold" defaultValue={ing.low_stock_threshold} dir="ltr" className={inputCls} aria-label="حد هشدار" />
-                              </div>
-                              <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="isActive" defaultChecked={ing.is_active} className="accent-[var(--color-primary)]" /> فعال</label>
-                              <button className={btnTiny}>ذخیره مشخصات</button>
-                            </form>
-                            <form action={addPackSizeAction} className="space-y-2 border-t border-border pt-2">
-                              <p className="text-[11px] font-semibold text-foreground">افزودن اندازه بسته‌بندی</p>
-                              <input type="hidden" name="ingredientId" value={ing.id} />
-                              <div className="grid grid-cols-2 gap-2">
-                                <input name="label" placeholder="مثلاً بسته ۱ کیلویی" required className={inputCls} />
-                                <input name="baseQuantity" placeholder="مقدار پایه" required dir="ltr" className={inputCls} />
-                              </div>
-                              <button className={btnTiny}><Plus className="h-3 w-3" /> افزودن بسته</button>
-                              {myPacks.length > 0 ? <p className="text-[11px] text-muted">{myPacks.map((p) => `${p.label} = ${formatNumber(p.base_quantity)} ${UNIT_LABELS[ing.unit]}`).join(" · ")}</p> : null}
-                            </form>
-                          </div>
-                        </details>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <CardHeader
+            title="اصلاح موجودی"
+            description="بر اساس مقدار واقعی به واحد پایه؛ مقدار نهایی پیش از ثبت نمایش داده می‌شود"
+            actions={<SlidersHorizontal className="h-4 w-4 text-muted" />}
+          />
+          <CardBody>
+            {adjustIngredients.length === 0 ? (
+              <p className="text-sm text-muted">ابتدا از صفحه مواد اولیه یک ماده ثبت کنید.</p>
+            ) : (
+              <AdjustForm ingredients={adjustIngredients} today={tehranTodayKey()} />
+            )}
+            <p className="mt-3 text-[11px] leading-5 text-muted">
+              نکته: وضعیت باز/بسته بسته‌بندی در مدیریت موجودی نقشی ندارد؛ همه مقادیر به واحد پایه (گرم، میلی‌لیتر، عدد) محاسبه می‌شوند. خرید با کیلوگرم/لیتر به‌صورت خودکار تبدیل می‌شود.
+            </p>
+          </CardBody>
         </Card>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
-          <CardHeader title="اقلام نزدیک به انقضا" description="بر اساس تاریخ انقضای ثبت‌شده در بسته‌ها" />
+          <CardHeader title="اقلام نزدیک به انقضا" />
           <CardBody>
             {expiring.length === 0 ? <p className="text-xs text-muted">تاریخ انقضایی ثبت نشده است.</p> : (
               <ul className="space-y-1.5 text-xs">
                 {expiring.map((x) => (
-                  <li key={x.id} className="flex justify-between gap-2 rounded border border-border bg-background px-2 py-1.5">
+                  <li key={`${x.ingredient_id}-${x.expiry_date}`} className="flex justify-between gap-2 rounded border border-border bg-background px-2 py-1.5">
                     <span>{ingMap.get(x.ingredient_id)?.name ?? "—"}</span>
-                    <span className="text-muted">{formatNumber(x.quantity)} {UNIT_LABELS[ingMap.get(x.ingredient_id)?.unit ?? "unit"]} · {formatJalali(`${x.expiry_date}T12:00:00Z`, { style: "short" })}</span>
+                    <span className="text-muted">{formatNumber(x.quantity, { fractionDigits: 3 })} · {formatJalali(`${x.expiry_date}T12:00:00Z`, { style: "short" })}</span>
                   </li>
                 ))}
               </ul>
             )}
           </CardBody>
         </Card>
+
         <Card className="lg:col-span-2">
-          <CardHeader title="آخرین حرکت‌های موجودی" description="هر تغییر با دلیل و نوع ثبت می‌شود" />
+          <CardHeader title="تاریخچه حرکت‌های موجودی" description="خرید، مصرف سفارش، ضایعات، برگشت و اصلاح — با دلیل و تاریخ" actions={<History className="h-4 w-4 text-muted" />} />
           <CardBody>
             {movements.length === 0 ? <p className="text-xs text-muted">حرکتی ثبت نشده است.</p> : (
-              <div className="max-h-72 overflow-y-auto">
+              <div className="max-h-80 overflow-y-auto">
                 <table className="w-full text-xs">
-                  <thead><tr className="border-b border-border text-muted"><th className="px-2 py-1.5 text-start font-medium">ماده</th><th className="px-2 py-1.5 text-start font-medium">نوع</th><th className="px-2 py-1.5 text-start font-medium">مقدار</th><th className="px-2 py-1.5 text-start font-medium">بهای واحد</th><th className="px-2 py-1.5 text-start font-medium">دلیل</th><th className="px-2 py-1.5 text-start font-medium">زمان</th></tr></thead>
+                  <thead>
+                    <tr className="border-b border-border text-muted">
+                      <th className="px-2 py-1.5 text-start font-medium">ماده</th>
+                      <th className="px-2 py-1.5 text-start font-medium">نوع</th>
+                      <th className="px-2 py-1.5 text-start font-medium">مقدار</th>
+                      <th className="px-2 py-1.5 text-start font-medium">دلیل</th>
+                      <th className="px-2 py-1.5 text-start font-medium">تاریخ</th>
+                    </tr>
+                  </thead>
                   <tbody>
                     {movements.map((m) => (
                       <tr key={m.id} className="border-b border-border last:border-0">
                         <td className="px-2 py-1.5">{ingMap.get(m.ingredient_id)?.name ?? "—"}</td>
                         <td className="px-2 py-1.5">{MOVE_LABELS[m.movement_type] ?? m.movement_type}</td>
                         <td className={`px-2 py-1.5 ${m.quantity < 0 ? "text-danger" : "text-success"}`}>{formatNumber(m.quantity, { fractionDigits: 3 })}</td>
-                        <td className="px-2 py-1.5">{formatNumber(m.unit_cost, { fractionDigits: 2 })}</td>
                         <td className="px-2 py-1.5 text-muted">{m.reason ?? "—"}</td>
-                        <td className="whitespace-nowrap px-2 py-1.5 text-muted">{formatJalali(m.created_at, { style: "short" })} {formatJalali(m.created_at, { style: "short" }) ? "" : ""}</td>
+                        <td className="whitespace-nowrap px-2 py-1.5 text-muted">{formatJalali(m.occurred_at, { style: "short" })}</td>
                       </tr>
                     ))}
                   </tbody>

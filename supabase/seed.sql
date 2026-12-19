@@ -18,5 +18,10 @@ insert into public.expense_categories (name, code) values
   ('قبوض (برق، آب، گاز)', 'utilities'),
   ('اینترنت', 'internet'),
   ('تعمیرات', 'repair'),
-  ('سایر', 'other')
+  ('سایر', 'other'),
+  ('مواد اولیه', 'materials'),
+  ('هزینه جاری', 'operating'),
+  ('تبلیغات', 'ads'),
+  ('لوازم مصرفی', 'supplies'),
+  ('لوازم سرمایه‌ای', 'capital')
 on conflict (code) do nothing;

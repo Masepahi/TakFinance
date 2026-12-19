@@ -2,6 +2,7 @@ import "server-only";
 import { getAdminClient } from "@/lib/supabase/admin";
 import {
   enumerateDayKeys,
+  shiftDayKey,
   tehranDayBounds,
   tehranHour,
   tehranRangeBounds,
@@ -34,6 +35,8 @@ export interface SalesReport {
   variableExpenses: number;
   netProfit: number;
   purchasesCash: number;
+  /** مجموع برگشت/مرجوعی خریدهای همان دوره (برای شفافیت گزارش مالی) */
+  purchasesReturns: number;
   inventoryValue: number;
   wastePercent: number;
   daily: Array<{ day: string; label: string; revenue: number; profit: number; orders: number }>;
@@ -51,19 +54,48 @@ export interface SalesReport {
 
 const EXPENSE_LABELS: Record<string, string> = {
   rent: "اجاره", salary: "حقوق", utilities: "قبوض", internet: "اینترنت", repair: "تعمیرات", other: "سایر",
+  materials: "مواد اولیه", operating: "هزینه جاری", ads: "تبلیغات", supplies: "لوازم مصرفی", capital: "لوازم سرمایه‌ای",
 };
 const WASTE_LABELS: Record<string, string> = {
   mistake: "اشتباه تهیه", spoiled: "فاسد", expired: "منقضی", spilled: "ریختن", staff: "مصرف پرسنل", testing: "تست", other: "سایر",
 };
 
-/** بارگذاری گزارش فروش/سود بازه داده‌شده (کلیدهای روز تهران) */
-export async function loadSalesReport(fromKey: string, toKey: string): Promise<SalesReport> {
+/**
+ * داده خام گزارش برای یک بازه — همه کوئری‌ها موازی و بدون N+1.
+ * نتیجه «خام» است تا چند گزارش از یک بار خواندن مشترک ساخته شوند (داشبورد).
+ */
+interface ReportRows {
+  orders: Array<{ id: string; subtotal: number; discount_amount: number; total: number; placed_at: string }>;
+  items: Array<{ order_id: string; product_id: string | null; product_name: string; quantity: number; unit_price: number; unit_cost: number }>;
+  payments: Array<{ order_id: string; method_id: string; amount: number }>;
+  methods: Array<{ id: string; name: string }>;
+  expenses: Array<{ amount: number; category_id: string; incurred_date: string }>;
+  expenseCats: Array<{ id: string; name: string; code: string; kind: string }>;
+  waste: Array<{ category: string; estimated_cost: number; occurred_at: string }>;
+  products: Array<{ id: string; name: string; price: number; cost_cache: number | null; margin_cache: number | null; category_id: string | null; is_active: boolean }>;
+  categories: Array<{ id: string; name: string }>;
+  inventory: Array<{ ingredient_id: string; quantity: number }>;
+  ingredients: Array<{ id: string; name: string; unit: string; average_cost: number; low_stock_threshold: number; is_active: boolean }>;
+  purchases: Array<{
+    grand_total: number;
+    purchase_date: string;
+    purchase_items: Array<{ returned_quantity: number; quantity: number; unit_price: number }>;
+  }>;
+  movements: Array<{ ingredient_id: string; movement_type: string; quantity: number; created_at: string }>;
+  recipes: Array<{ id: string; product_id: string; yield_quantity: number }>;
+  recipeItems: Array<{ recipe_id: string; ingredient_id: string; quantity: number }>;
+}
+
+async function fetchReportRows(fromKey: string, toKey: string): Promise<ReportRows> {
   const { start, end } = tehranRangeBounds(fromKey, toKey);
   const startIso = start.toISOString();
   const endIso = end.toISOString();
   const db = getAdminClient();
 
-  const [ordersRes, payMethodsRes, expensesRes, wasteRes, expenseCatsRes, productsRes, catsRes, invRes, ingRes, purchasesRes, movementsRes] = await Promise.all([
+  const [
+    ordersRes, payMethodsRes, expensesRes, wasteRes, expenseCatsRes, productsRes, catsRes,
+    invRes, ingRes, purchasesRes, movementsRes, recipesRes, recipeItemsRes,
+  ] = await Promise.all([
     db.from("orders").select("id, subtotal, discount_amount, total, placed_at").eq("status", "paid").gte("placed_at", startIso).lt("placed_at", endIso),
     db.from("payment_methods").select("id, name"),
     db.from("expenses").select("id, amount, category_id, incurred_date").gte("incurred_date", fromKey).lte("incurred_date", toKey),
@@ -73,50 +105,98 @@ export async function loadSalesReport(fromKey: string, toKey: string): Promise<S
     db.from("categories").select("id, name"),
     db.from("inventory_items").select("ingredient_id, quantity").gt("quantity", 0),
     db.from("ingredients").select("id, name, unit, average_cost, low_stock_threshold, is_active"),
-    db.from("purchases").select("grand_total, purchase_date").gte("purchase_date", fromKey).lte("purchase_date", toKey),
-    db.from("inventory_movements").select("ingredient_id, movement_type, quantity").in("movement_type", ["usage", "waste"]).gte("created_at", startIso).lt("created_at", endIso),
+    db.from("purchases").select("grand_total, purchase_date, purchase_items(quantity, unit_price, returned_quantity)").gte("purchase_date", fromKey).lte("purchase_date", toKey),
+    db.from("inventory_movements").select("ingredient_id, movement_type, quantity, created_at").in("movement_type", ["usage", "waste"]).gte("created_at", startIso).lt("created_at", endIso),
+    db.from("recipes").select("id, product_id, yield_quantity"),
+    db.from("recipe_items").select("recipe_id, ingredient_id, quantity"),
   ]);
 
-  const paidOrders = (ordersRes.data ?? []) as Array<{ id: string; subtotal: number; discount_amount: number; total: number; placed_at: string }>;
-  const orderIds = paidOrders.map((o) => o.id);
-  const itemsRes = orderIds.length > 0
-    ? await db.from("order_items").select("order_id, product_id, product_name, quantity, unit_price, unit_cost").in("order_id", orderIds)
-    : { data: [] as Array<Record<string, unknown>>, error: null };
-  const paymentsRes = orderIds.length > 0
-    ? await db.from("order_payments").select("order_id, method_id, amount").in("order_id", orderIds)
-    : { data: [] as Array<Record<string, unknown>>, error: null };
+  const orders = (ordersRes.data ?? []) as ReportRows["orders"];
+  const orderIds = orders.map((o) => o.id);
+  const [itemsRes, paymentsRes] = await Promise.all([
+    orderIds.length > 0
+      ? db.from("order_items").select("order_id, product_id, product_name, quantity, unit_price, unit_cost").in("order_id", orderIds)
+      : Promise.resolve({ data: [] as ReportRows["items"], error: null }),
+    orderIds.length > 0
+      ? db.from("order_payments").select("order_id, method_id, amount").in("order_id", orderIds)
+      : Promise.resolve({ data: [] as ReportRows["payments"], error: null }),
+  ]);
 
-  const items = (itemsRes.data ?? []) as Array<{ order_id: string; product_id: string | null; product_name: string; quantity: number; unit_price: number; unit_cost: number }>;
-  const payments = (paymentsRes.data ?? []) as Array<{ order_id: string; method_id: string; amount: number }>;
-  const methods = (payMethodsRes.data ?? []) as Array<{ id: string; name: string }>;
-  const methodName = new Map(methods.map((m) => [m.id, m.name]));
+  return {
+    orders,
+    items: (itemsRes.data ?? []) as ReportRows["items"],
+    payments: (paymentsRes.data ?? []) as ReportRows["payments"],
+    methods: (payMethodsRes.data ?? []) as ReportRows["methods"],
+    expenses: (expensesRes.data ?? []) as ReportRows["expenses"],
+    expenseCats: (expenseCatsRes.data ?? []) as ReportRows["expenseCats"],
+    waste: (wasteRes.data ?? []) as ReportRows["waste"],
+    products: (productsRes.data ?? []) as ReportRows["products"],
+    categories: (catsRes.data ?? []) as ReportRows["categories"],
+    inventory: (invRes.data ?? []) as ReportRows["inventory"],
+    ingredients: (ingRes.data ?? []) as ReportRows["ingredients"],
+    purchases: ((purchasesRes.data ?? []) as Array<Record<string, unknown>>).map((p) => ({
+      grand_total: Number((p.grand_total as number) ?? 0),
+      purchase_date: String(p.purchase_date ?? ""),
+      purchase_items: ((p.purchase_items as ReportRows["purchases"][number]["purchase_items"]) ?? []).map((it) => ({
+        returned_quantity: Number(it.returned_quantity ?? 0),
+        quantity: Number(it.quantity ?? 0),
+        unit_price: Number(it.unit_price ?? 0),
+      })),
+    })),
+    movements: (movementsRes.data ?? []) as ReportRows["movements"],
+    recipes: (recipesRes.data ?? []) as ReportRows["recipes"],
+    recipeItems: (recipeItemsRes.data ?? []) as ReportRows["recipeItems"],
+  };
+}
 
-  const allProducts = (productsRes.data ?? []) as Array<{ id: string; name: string; price: number; cost_cache: number | null; margin_cache: number | null; category_id: string | null; is_active: boolean }>;
-  const categories = (catsRes.data ?? []) as Array<{ id: string; name: string }>;
-  const catName = new Map(categories.map((c) => [c.id, c.name]));
-  const productCat = new Map(allProducts.map((p) => [p.id, catName.get(p.category_id ?? "") ?? "بدون دسته"]));
+/**
+ * ساخت گزارش از داده‌های خام — محاسبات خالص (بدون کوئری).
+ * هر ردیف مبتنی بر تاریخ داخل بازه «درخواستی» فیلتر می‌شود تا چند بازه
+ * (امروز/ماه/۱۴ روز) از یک بار خواندن مشترک ساخته شوند.
+ */
+function buildSalesReport(rows: ReportRows, fromKey: string, toKey: string): SalesReport {
+  const { start, end } = tehranRangeBounds(fromKey, toKey);
+  const startMs = start.getTime();
+  const endMs = end.getTime();
+  const inRangeIso = (iso: string) => {
+    const t = new Date(iso).getTime();
+    return t >= startMs && t < endMs;
+  };
+  const inRangeDay = (key: string) => key >= fromKey && key <= toKey;
+
+  const methodName = new Map(rows.methods.map((m) => [m.id, m.name]));
+  const paidOrders = rows.orders.filter((o) => inRangeIso(o.placed_at));
+  const orderIds = new Set(paidOrders.map((o) => o.id));
+  const items = rows.items.filter((it) => orderIds.has(it.order_id));
+  const payments = rows.payments.filter((p) => orderIds.has(p.order_id));
+
+  const catName = new Map(rows.categories.map((c) => [c.id, c.name]));
+  const productCat = new Map(rows.products.map((p) => [p.id, catName.get(p.category_id ?? "") ?? "بدون دسته"]));
 
   const grossSales = paidOrders.reduce((s, o) => s + Number(o.subtotal), 0);
   const discounts = paidOrders.reduce((s, o) => s + Number(o.discount_amount), 0);
   const netSales = paidOrders.reduce((s, o) => s + Number(o.total), 0);
   const cogs = items.reduce((s, it) => s + Number(it.quantity) * Number(it.unit_cost), 0);
-  const expenses = (expensesRes.data ?? []) as Array<{ amount: number; category_id: string; incurred_date: string }>;
-  const expenseCats = (expenseCatsRes.data ?? []) as Array<{ id: string; name: string; code: string; kind: string }>;
-  const expCatMap = new Map(expenseCats.map((c) => [c.id, c]));
+  const expenses = rows.expenses.filter((e) => inRangeDay(e.incurred_date));
+  const expCatMap = new Map(rows.expenseCats.map((c) => [c.id, c]));
   const fixedExpenses = expenses.reduce((s, e) => s + (expCatMap.get(e.category_id)?.kind === "fixed" ? Number(e.amount) : 0), 0);
   const variableExpenses = expenses.reduce((s, e) => s + (expCatMap.get(e.category_id)?.kind === "variable" ? Number(e.amount) : 0), 0);
   const operatingExpenses = fixedExpenses + variableExpenses;
-  const wasteRows = (wasteRes.data ?? []) as Array<{ category: string; estimated_cost: number }>;
+  const wasteRows = rows.waste.filter((w) => inRangeIso(w.occurred_at));
   const wasteCost = wasteRows.reduce((s, w) => s + Number(w.estimated_cost ?? 0), 0);
   const grossProfit = netSales - cogs - wasteCost;
   const netProfit = grossProfit - operatingExpenses;
-  const purchasesCash = ((purchasesRes.data ?? []) as Array<{ grand_total: number }>).reduce((s, p) => s + Number(p.grand_total ?? 0), 0);
+  const purchasesInRange = rows.purchases.filter((p) => inRangeDay(p.purchase_date));
+  const purchasesCash = purchasesInRange.reduce((s, p) => s + p.grand_total, 0);
+  const purchasesReturns = purchasesInRange.reduce(
+    (s, p) => s + p.purchase_items.reduce((t, it) => t + it.returned_quantity * it.unit_price, 0),
+    0,
+  );
 
-  const inventoryRows = (invRes.data ?? []) as Array<{ ingredient_id: string; quantity: number }>;
-  const ingredients = (ingRes.data ?? []) as Array<{ id: string; name: string; unit: string; average_cost: number; low_stock_threshold: number; is_active: boolean }>;
-  const ingMap = new Map(ingredients.map((i) => [i.id, i]));
+  const inventoryRows = rows.inventory;
+  const ingMap = new Map(rows.ingredients.map((i) => [i.id, i]));
   const inventoryValue = inventoryRows.reduce((s, r) => s + Number(r.quantity) * (ingMap.get(r.ingredient_id)?.average_cost ?? 0), 0);
-  const lowStockCount = ingredients.filter((i) => i.is_active && i.low_stock_threshold > 0 && inventoryRows.filter((r) => r.ingredient_id === i.id).reduce((s, r) => s + Number(r.quantity), 0) <= i.low_stock_threshold).length;
+  const lowStockCount = rows.ingredients.filter((i) => i.is_active && i.low_stock_threshold > 0 && inventoryRows.filter((r) => r.ingredient_id === i.id).reduce((s, r) => s + Number(r.quantity), 0) <= i.low_stock_threshold).length;
 
   // روند روزانه
   const dayKeys = enumerateDayKeys(fromKey, toKey);
@@ -214,29 +294,32 @@ export async function loadSalesReport(fromKey: string, toKey: string): Promise<S
   );
 
   // کم‌حاشیه‌ها
-  const lowMargin = allProducts.filter((p) => p.is_active && p.margin_cache !== null && Number(p.margin_cache) < 30).map((p) => ({ name: p.name, margin: p.margin_cache, price: Number(p.price), cost: Number(p.cost_cache ?? 0) }));
+  const lowMargin = rows.products.filter((p) => p.is_active && p.margin_cache !== null && Number(p.margin_cache) < 30).map((p) => ({ name: p.name, margin: p.margin_cache, price: Number(p.price), cost: Number(p.cost_cache ?? 0) }));
 
   // مصرف نظری در برابر واقعی
+  const movementsInRange = rows.movements.filter((m) => inRangeIso(m.created_at));
   const actualMap = new Map<string, number>();
-  for (const m of (movementsRes.data ?? []) as Array<{ ingredient_id: string; movement_type: string; quantity: number }>) {
+  for (const m of movementsInRange) {
     actualMap.set(m.ingredient_id, (actualMap.get(m.ingredient_id) ?? 0) + Math.abs(Number(m.quantity)));
   }
-  // نظری: از روی دستور پخت فعلی و اقلام فروش‌رفته
-  const recipesRes = await db.from("recipes").select("id, product_id, yield_quantity");
-  const recipeItemsRes = await db.from("recipe_items").select("recipe_id, ingredient_id, quantity");
-  const recipeByProduct = new Map(((recipesRes.data ?? []) as Array<{ id: string; product_id: string; yield_quantity: number }>).map((r) => [r.product_id, r]));
-  const recipeItems = (recipeItemsRes.data ?? []) as Array<{ recipe_id: string; ingredient_id: string; quantity: number }>;
+  const recipeByProduct = new Map(rows.recipes.map((r) => [r.product_id, r]));
+  const itemsByRecipe = new Map<string, ReportRows["recipeItems"]>();
+  for (const ri of rows.recipeItems) {
+    const list = itemsByRecipe.get(ri.recipe_id) ?? [];
+    list.push(ri);
+    itemsByRecipe.set(ri.recipe_id, list);
+  }
   const theoreticalMap = new Map<string, number>();
   for (const it of items) {
     if (!it.product_id) continue;
     const recipe = recipeByProduct.get(it.product_id);
     if (!recipe) continue;
-    for (const ri of recipeItems.filter((r) => r.recipe_id === recipe.id)) {
+    for (const ri of itemsByRecipe.get(recipe.id) ?? []) {
       const needed = (Number(it.quantity) * Number(ri.quantity)) / Math.max(Number(recipe.yield_quantity), 0.0001);
       theoreticalMap.set(ri.ingredient_id, (theoreticalMap.get(ri.ingredient_id) ?? 0) + needed);
     }
   }
-  const consumption = ingredients
+  const consumption = rows.ingredients
     .filter((i) => (theoreticalMap.get(i.id) ?? 0) > 0 || (actualMap.get(i.id) ?? 0) > 0)
     .map((i) => ({ name: i.name, unit: i.unit, theoretical: Math.round((theoreticalMap.get(i.id) ?? 0) * 1000) / 1000, actual: Math.round((actualMap.get(i.id) ?? 0) * 1000) / 1000 }));
 
@@ -245,10 +328,38 @@ export async function loadSalesReport(fromKey: string, toKey: string): Promise<S
     ordersCount: paidOrders.length,
     grossSales, discounts, netSales, cogs, wasteCost, grossProfit,
     operatingExpenses, fixedExpenses, variableExpenses, netProfit,
-    purchasesCash, inventoryValue,
+    purchasesCash, purchasesReturns, inventoryValue,
     wastePercent: wastePercent(wasteCost, cogs),
     daily, byPayment, byHour, products, byCategory,
     expensesByCategory, wasteByCategory, breakEven, lowStockCount, lowMargin, consumption,
+  };
+}
+
+/** بارگذاری گزارش فروش/سود بازه داده‌شده (کلیدهای روز تهران) */
+export async function loadSalesReport(fromKey: string, toKey: string): Promise<SalesReport> {
+  const rows = await fetchReportRows(fromKey, toKey);
+  return buildSalesReport(rows, fromKey, toKey);
+}
+
+/**
+ * داشبورد: سه گزارش (امروز، ماه جاری، ۱۴ روز اخیر) از «یک» بار خواندن مشترک.
+ * قبلاً هر گزارش جداگانه ~۱۵ کوئری می‌زد (مجموع ~۴۵ کوئری و ۶ رفت‌وبرگشت)؛
+ * اکنون دامنه اتحاد (کوچک‌ترین تا امروز) یک‌بار خوانده و سه بار ساخته می‌شود.
+ */
+export async function loadDashboardReports(): Promise<{
+  today: SalesReport;
+  month: SalesReport;
+  trend: SalesReport;
+}> {
+  const today = tehranTodayKey();
+  const monthStart = `${today.slice(0, 8)}01`;
+  const trendStart = shiftDayKey(today, -13);
+  const fromKey = trendStart < monthStart ? trendStart : monthStart;
+  const rows = await fetchReportRows(fromKey, today);
+  return {
+    today: buildSalesReport(rows, today, today),
+    month: buildSalesReport(rows, monthStart, today),
+    trend: buildSalesReport(rows, trendStart, today),
   };
 }
 
