@@ -24,6 +24,7 @@ export function JalaliDateInput({
   label,
   required = true,
   placeholder = "۱۴۰۵/۰۹/۲۶",
+  onKeyChange,
 }: {
   /** نام فیلد میلادی که به سرور ارسال می‌شود */
   name: string;
@@ -32,6 +33,8 @@ export function JalaliDateInput({
   label?: string;
   required?: boolean;
   placeholder?: string;
+  /** کلید میلادی معتبر جدید (یا null اگر ورودی نامعتبر شد) */
+  onKeyChange?: (key: string | null) => void;
 }) {
   const id = useId();
   const initial = defaultValue
@@ -56,7 +59,12 @@ export function JalaliDateInput({
         required={required}
         aria-invalid={!valid}
         aria-describedby={valid ? undefined : `${id}-error`}
-        onChange={(event) => setText(toEnDigits(event.target.value))}
+        onChange={(event) => {
+          const next = toEnDigits(event.target.value);
+          setText(next);
+          const parsedNext = parseJalaliInput(next);
+          onKeyChange?.(parsedNext ? jalaliInputToGregorianKey(next) : null);
+        }}
         placeholder={placeholder}
         className="w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
       />

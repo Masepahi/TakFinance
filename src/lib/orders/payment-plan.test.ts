@@ -47,6 +47,19 @@ describe("ساخت ردیف‌های پرداخت — نقدی، کارتی، ت
   it("مبلغ صفر بدون پرداخت قابل ثبت است", () => {
     expect(resolvePayments({ mode: "cash", total: 0, methods })).toEqual({ payments: [] });
   });
+
+  it("پرداخت کارت به کارت (transfer) با روش bank_resolve ساخته می‌شود", () => {
+    const withTransfer = [...methods, { id: "m-transfer", code: "bank_transfer", name: "کارت به کارت" }];
+    expect(resolvePayments({ mode: "transfer", total: 150000, methods: withTransfer })).toEqual({
+      payments: [{ method_id: "m-transfer", amount: 150000 }],
+    });
+  });
+
+  it("اگر روش «کارت به کارت» تعریف نشده باشد، پیام فارسی واضح برمی‌گردد", () => {
+    const r = resolvePayments({ mode: "transfer", total: 100000, methods });
+    expect(r.payments).toEqual([]);
+    expect(r.error).toContain("کارت به کارت");
+  });
 });
 
 describe("idempotency پرداخت چندردیفی — قرارداد Migration", () => {

@@ -3,7 +3,7 @@
  * خروجی مستقیماً به add_order_payment / create_order داده می‌شود.
  */
 
-export type PaymentMode = "cash" | "card" | "split";
+export type PaymentMode = "cash" | "card" | "transfer" | "split";
 
 export interface PaymentMethodOption {
   id: string;
@@ -32,13 +32,20 @@ export function resolvePayments(input: {
     return { payments: [] };
   }
 
-  if (input.mode === "cash" || input.mode === "card") {
-    const wanted = input.mode === "cash" ? "cash" : "card";
+  if (input.mode === "cash" || input.mode === "card" || input.mode === "transfer") {
+    const wanted =
+      input.mode === "cash" ? "cash" : input.mode === "card" ? "card" : "bank_transfer";
     const method =
       input.methods.find((m) => m.code === wanted) ??
       (input.mode === "card" ? input.methods.find((m) => m.code !== "cash") : undefined);
     if (!method) {
-      return { payments: [], error: "روش پرداخت انتخاب‌شده در دسترس نیست." };
+      return {
+        payments: [],
+        error:
+          input.mode === "transfer"
+            ? "روش پرداخت «کارت به کارت» هنوز تعریف نشده است؛ از مدیر بخواهید آن را در تنظیمات فعال کند."
+            : "روش پرداخت انتخاب‌شده در دسترس نیست.",
+      };
     }
     return { payments: [{ method_id: method.id, amount: total }] };
   }

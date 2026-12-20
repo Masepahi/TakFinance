@@ -36,7 +36,7 @@ export function OrderForm({ products, categories, methods, tables, topSellers }:
   const [discountReason, setDiscountReason] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [editingKey, setEditingKey] = useState<string | null>(null);
-  const [payMode, setPayMode] = useState<"cash" | "card" | "split">("cash");
+  const [payMode, setPayMode] = useState<"cash" | "card" | "transfer" | "split">("cash");
   const [splitAmounts, setSplitAmounts] = useState<Record<string, string>>({});
   const [splitEnabled, setSplitEnabled] = useState(false);
   const [splitPeople, setSplitPeople] = useState("2");
@@ -236,8 +236,8 @@ export function OrderForm({ products, categories, methods, tables, topSellers }:
 
       <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
         <p className="font-semibold">روش پرداخت</p>
-        <div className="grid grid-cols-3 gap-1.5">
-          {([["cash", "نقدی"], ["card", "کارت‌خوان"], ["split", "ترکیبی"]] as const).map(([mode, label]) => (
+        <div className="grid grid-cols-2 gap-1.5">
+          {([["cash", "نقدی"], ["card", "کارت‌خوان"], ["transfer", "کارت به کارت"], ["split", "ترکیبی"]] as const).map(([mode, label]) => (
             <button key={mode} type="button" onClick={() => setPayMode(mode)} className={`rounded-lg border px-2 py-2 text-xs font-medium ${payMode === mode ? "border-primary bg-primary-soft text-primary" : "border-border bg-surface text-muted hover:text-foreground"}`}>{label}</button>
           ))}
         </div>
@@ -252,7 +252,11 @@ export function OrderForm({ products, categories, methods, tables, topSellers }:
             <p className={`text-[11px] ${Math.abs(remaining) < 0.001 ? "text-success" : "text-warning"}`}>مانده: {formatToman(remaining)}</p>
           </div>
         ) : (
-          <p className="text-[11px] text-muted">{payMode === "cash" ? `پرداخت کامل نقدی: ${formatToman(total)}` : `پرداخت کامل با کارت‌خوان: ${formatToman(total)}`}</p>
+          <p className="text-[11px] text-muted">
+            {payMode === "cash" ? `پرداخت کامل نقدی: ${formatToman(total)}`
+              : payMode === "transfer" ? `پرداخت کامل کارت به کارت: ${formatToman(total)}`
+              : `پرداخت کامل با کارت‌خوان: ${formatToman(total)}`}
+          </p>
         )}
       </div>
 

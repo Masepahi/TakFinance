@@ -136,6 +136,74 @@ export async function quickCreateIngredientAction(payload: {
   };
 }
 
+/** ویرایش مشخصات فاکتور خرید (فقط مدیر) — اقلام و موجودی دست‌نمی‌خورد */
+export async function updatePurchaseDetailsAction(formData: FormData): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (user.role !== "admin") redirect("/orders");
+  const purchaseId = formText(formData, "purchaseId", 40);
+  if (!isUuid(purchaseId)) redirect("/purchases?error=" + encodeURIComponent("خرید انتخابی معتبر نیست."));
+
+  const dateRaw = formText(formData, "purchaseDate", 10);
+  const invoiceNo = formText(formData, "invoiceNo", 60);
+  const note = formText(formData, "note", 300);
+  const paidAmount = parseNumberInput(formData.get("paidAmount"));
+  const methodRaw = formText(formData, "paymentMethodId", 40);
+  if (!Number.isFinite(paidAmount) || paidAmount < 0) {
+    redirect("/purchases?error=" + encodeURIComponent("مبلغ پرداختی نامعتبر است."));
+  }
+  const purchaseDate = /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) ? dateRaw : null;
+
+  const supabase = await getServerClient();
+  const { error } = await supabase.rpc("update_purchase_details", {
+    p_purchase_id: purchaseId,
+    p_purchase_date: purchaseDate,
+    p_invoice_no: invoiceNo,
+    p_note: note,
+    p_paid_amount: paidAmount,
+    p_payment_method_id: isUuid(methodRaw) ? methodRaw : null,
+  });
+  if (error) {
+    redirect("/purchases?error=" + encodeURIComponent(friendlyError(error.message, "ویرایش خرید ناموفق بود.")));
+  }
+  revalidatePath("/purchases");
+  revalidatePath("/finance");
+  revalidatePath("/expenses");
+  revalidatePath("/");
+  redirect("/purchases?status=updated");
+}
+
+/**
+ * حذف کامل خرید (فقط مدیر) — با برگرداندن خودکار باقیمانده موجودی،
+ * اصلاح میانگین موزون و ثبت کامل در Audit. اگر موجودی کافی نباشد متوقف می‌شود.
+ */
+export async function deletePurchaseAction(formData: FormData): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (user.role !== "admin") redirect("/orders");
+  const purchaseId = formText(formData, "purchaseId", 40);
+  const reason = formText(formData, "reason", 200);
+  if (!isUuid(purchaseId)) redirect("/purchases?error=" + encodeURIComponent("خرید انتخابی معتبر نیست."));
+  if (reason.length < 2) redirect("/purchases?error=" + encodeURIComponent("دلیل حذف خرید الزامی است."));
+
+  const supabase = await getServerClient();
+  const { error } = await supabase.rpc("delete_purchase", {
+    p_purchase_id: purchaseId,
+    p_reason: reason,
+  });
+  if (error) {
+    redirect("/purchases?error=" + encodeURIComponent(friendlyError(error.message, "حذف خرید ناموفق بود؛ موجودی فعلی را بررسی کنید.")));
+  }
+  revalidatePath("/purchases");
+  revalidatePath("/inventory");
+  revalidatePath("/finance");
+  revalidatePath("/expenses");
+  revalidatePath("/recipes");
+  revalidatePath("/products");
+  revalidatePath("/");
+  redirect("/purchases?status=deleted");
+}
+
 /** برگشت از خرید و اصلاح فاکتور (فقط مدیر) — اتمیک در پایگاه داده */
 export async function returnPurchaseItemAction(formData: FormData): Promise<void> {
   const user = await getCurrentUser();

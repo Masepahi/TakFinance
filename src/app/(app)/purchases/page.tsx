@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { Loader2, Truck } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { ConfirmActionForm } from "@/components/ui/confirm-submit";
+import { JalaliDateInput } from "@/components/ui/jalali-date-input";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireStaffOrAdminPage } from "@/lib/auth/guards";
 import { tehranTodayKey } from "@/lib/date/range";
@@ -10,11 +12,19 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { getServerClient } from "@/lib/supabase/server";
 import type { BaseUnit } from "@/lib/purchases/convert";
 import { PurchaseForm } from "./purchase-form";
-import { returnPurchaseItemAction } from "./actions";
+import { deletePurchaseAction, returnPurchaseItemAction, updatePurchaseDetailsAction } from "./actions";
 
 export const metadata = { title: "خرید" };
 const UNIT: Record<string, string> = { g: "گرم", ml: "میلی‌لیتر", unit: "عدد" };
 const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
+const btnTiny = "rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground";
+
+const STATUS_MESSAGES: Record<string, string> = {
+  created: "خرید ثبت شد؛ موجودی و میانگین بهای مواد به‌روزرسانی شد.",
+  returned: "برگشت از خرید ثبت شد؛ موجودی و میانگین بها اصلاح گردید.",
+  updated: "مشخصات فاکتور خرید ویرایش شد.",
+  deleted: "خرید حذف شد؛ باقیمانده موجودی برگردانده و در Audit ثبت گردید.",
+};
 
 export default function PurchasesPage({ searchParams }: PageProps<"/purchases">) {
   return (
@@ -31,7 +41,8 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const user = await requireStaffOrAdminPage();
   const params = await searchParams;
   const errorMsg = typeof params.error === "string" ? params.error : "";
-  const ok = params.status === "created" || params.status === "returned";
+  const statusKey = typeof params.status === "string" ? params.status : "";
+  const okText = STATUS_MESSAGES[statusKey];
   const isAdmin = user.role === "admin";
   const db = isAdmin ? getAdminClient() : await getServerClient();
 
@@ -57,7 +68,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const [methodsRes, packsRes, purchasesRes, suppliersRes] = await Promise.all([
     db.from("payment_methods").select("id, name, is_active").eq("is_active", true).order("sort_order"),
     db.from("ingredient_pack_sizes").select("id, ingredient_id, label, base_quantity"),
-    db.from("purchases").select("id, supplier_id, purchase_date, invoice_no, grand_total, paid_amount, payment_method_id, created_by, created_at").order("created_at", { ascending: false }).limit(50),
+    db.from("purchases").select("id, supplier_id, purchase_date, invoice_no, note, grand_total, paid_amount, payment_method_id, created_by, created_at").order("created_at", { ascending: false }).limit(50),
     // فقط برای نمایش نام تأمین‌کننده در خریدهای تاریخی؛ هیچ مدیریت/انتخابی در UI نیست
     db.from("suppliers").select("id, name").order("name"),
   ]);
@@ -67,7 +78,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const ingredients = (ingredientRaw ?? []) as Array<{ id: string; name: string; unit: string; average_cost?: number | null; category?: string | null; is_active: boolean }>;
   const methods = (methodsRes.data ?? []) as Array<{ id: string; name: string; is_active: boolean }>;
   const packs = (packsRes.data ?? []) as Array<{ id: string; ingredient_id: string; label: string; base_quantity: number }>;
-  const purchases = (purchasesRes.data ?? []) as Array<{ id: string; supplier_id: string | null; purchase_date: string; invoice_no: string | null; grand_total: number; paid_amount: number; payment_method_id: string | null; created_by: string | null; created_at: string }>;
+  const purchases = (purchasesRes.data ?? []) as Array<{ id: string; supplier_id: string | null; purchase_date: string; invoice_no: string | null; note: string | null; grand_total: number; paid_amount: number; payment_method_id: string | null; created_by: string | null; created_at: string }>;
   const suppliers = ((suppliersRes.data ?? []) as unknown) as Array<{ id: string; name: string }>;
   const supMap = new Map(suppliers.map((s) => [s.id, s.name]));
   const methodMap = new Map(methods.map((m) => [m.id, m.name]));
@@ -86,7 +97,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
   return (
     <div className="space-y-4">
-      {ok ? <div className="rounded-lg border border-success/20 bg-success-soft px-3 py-2.5 text-sm text-success">عملیات با موفقیت ثبت شد.</div> : null}
+      {okText ? <div className="rounded-lg border border-success/20 bg-success-soft px-3 py-2.5 text-sm text-success">{okText}</div> : null}
       {errorMsg ? <div className="rounded-lg border border-danger/20 bg-danger-soft px-3 py-2.5 text-sm text-danger">{errorMsg}</div> : null}
 
       <Card>
@@ -138,21 +149,66 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       <Card>
         <CardHeader title={isAdmin ? `تاریخچه خریدها (${formatNumber(purchases.length)})` : "خریدهای ثبت‌شده شما"} description={isAdmin ? `مانده پرداخت خریدها (خریدهای اخیر): ${formatToman(totalDebt)}` : "خریدهای ثبت‌شده قطعی‌اند؛ اصلاح فقط توسط مدیر امکان‌پذیر است."} />
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] text-sm">
-            <thead><tr className="border-b border-border bg-background text-xs text-muted"><th className="px-3 py-2.5 text-start font-medium">تاریخ</th><th className="px-3 py-2.5 text-start font-medium">تأمین‌کننده</th><th className="px-3 py-2.5 text-start font-medium">فاکتور</th><th className="px-3 py-2.5 text-start font-medium">مبلغ نهایی</th><th className="px-3 py-2.5 text-start font-medium">پرداختی</th><th className="px-3 py-2.5 text-start font-medium">مانده</th><th className="px-3 py-2.5 text-start font-medium">روش</th></tr></thead>
+          <table className="w-full min-w-[980px] text-sm">
+            <thead><tr className="border-b border-border bg-background text-xs text-muted"><th className="px-3 py-2.5 text-start font-medium">تاریخ</th><th className="px-3 py-2.5 text-start font-medium">تأمین‌کننده</th><th className="px-3 py-2.5 text-start font-medium">فاکتور</th><th className="px-3 py-2.5 text-start font-medium">مبلغ نهایی</th><th className="px-3 py-2.5 text-start font-medium">پرداختی</th><th className="px-3 py-2.5 text-start font-medium">مانده</th><th className="px-3 py-2.5 text-start font-medium">روش</th>{isAdmin ? <th className="px-3 py-2.5 text-start font-medium">عملیات</th> : null}</tr></thead>
             <tbody>
-              {purchases.length === 0 ? <tr><td colSpan={7} className="px-4 py-6 text-center text-muted">خریدی ثبت نشده است.</td></tr> : null}
+              {purchases.length === 0 ? <tr><td colSpan={isAdmin ? 8 : 7} className="px-4 py-6 text-center text-muted">خریدی ثبت نشده است.</td></tr> : null}
               {purchases.map((p) => {
                 const debt = Math.max(Number(p.grand_total) - Number(p.paid_amount), 0);
+                const fullyReturned = Number(p.grand_total) === 0 && Number(p.paid_amount) > 0;
                 return (
-                  <tr key={p.id} className="border-b border-border last:border-0">
+                  <tr key={p.id} className="border-b border-border align-top last:border-0">
                     <td className="whitespace-nowrap px-3 py-2.5 text-xs">{formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" })}</td>
                     <td className="px-3 py-2.5">{supMap.get(p.supplier_id ?? "") ?? "—"}</td>
                     <td className="px-3 py-2.5 text-xs text-muted" dir="ltr">{p.invoice_no ?? "—"}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5">{formatToman(p.grand_total)}</td>
+                    <td className="whitespace-nowrap px-3 py-2.5">
+                      {formatToman(p.grand_total)}
+                      {fullyReturned ? <span className="block text-[10px] text-muted">(پس از برگشت کامل)</span> : null}
+                    </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-muted">{formatToman(p.paid_amount)}</td>
                     <td className={`whitespace-nowrap px-3 py-2.5 ${debt > 0 ? "text-danger" : "text-success"}`}>{debt > 0 ? formatToman(debt) : "تسویه"}</td>
                     <td className="px-3 py-2.5 text-xs">{payMethodNames.get(p.payment_method_id ?? "") ?? "—"}</td>
+                    {isAdmin ? (
+                      <td className="px-3 py-2.5">
+                        <div className="flex flex-col items-start gap-1.5">
+                          <details>
+                            <summary className="cursor-pointer text-[11px] text-primary">ویرایش مشخصات</summary>
+                            <form action={updatePurchaseDetailsAction} className="mt-2 w-72 space-y-2 rounded-lg border border-border bg-background p-3 text-[11px]">
+                              <input type="hidden" name="purchaseId" value={p.id} />
+                              <div className="block"><span className="mb-1 block font-medium">تاریخ خرید</span>
+                                <JalaliDateInput name="purchaseDate" defaultValue={p.purchase_date} label="" />
+                              </div>
+                              <label className="block"><span className="mb-1 block font-medium">شماره فاکتور</span>
+                                <input name="invoiceNo" defaultValue={p.invoice_no ?? ""} maxLength={60} className={inputCls} />
+                              </label>
+                              <label className="block"><span className="mb-1 block font-medium">یادداشت</span>
+                                <input name="note" defaultValue={p.note ?? ""} maxLength={300} className={inputCls} />
+                              </label>
+                              <div className="grid grid-cols-2 gap-2">
+                                <label className="block"><span className="mb-1 block font-medium">مبلغ پرداختی</span>
+                                  <input name="paidAmount" defaultValue={p.paid_amount} dir="ltr" inputMode="decimal" className={inputCls} />
+                                </label>
+                                <label className="block"><span className="mb-1 block font-medium">روش پرداخت</span>
+                                  <select name="paymentMethodId" defaultValue={p.payment_method_id ?? ""} className={inputCls}>
+                                    <option value="">بدون پرداخت</option>
+                                    {methods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                                  </select>
+                                </label>
+                              </div>
+                              <button className={btnTiny}>ذخیره مشخصات</button>
+                            </form>
+                          </details>
+                          <ConfirmActionForm
+                            action={deletePurchaseAction}
+                            confirmMessage={`خرید «${p.invoice_no ?? formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" })}» به مبلغ ${formatToman(p.grand_total)} حذف شود؟\n\nباقیمانده اقلام از موجودی انبار کسر و میانگین بهای مواد اصلاح می‌شود. این عملیات با تأیید نهایی انجام و در Audit ثبت می‌شود.`}
+                            fields={{ purchaseId: p.id, reason: "حذف از تاریخچه توسط مدیر" }}
+                            buttonClassName="rounded-md border border-danger/40 bg-surface px-2 py-1 text-[11px] text-danger hover:bg-danger-soft"
+                          >
+                            حذف
+                          </ConfirmActionForm>
+                        </div>
+                      </td>
+                    ) : null}
                   </tr>
                 );
               })}
