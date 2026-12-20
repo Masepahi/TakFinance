@@ -8,11 +8,14 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SalesTrendChart } from "@/components/charts/charts";
 import { getCurrentUser } from "@/lib/auth/session";
 import { loadDashboardReports } from "@/lib/data/reports";
+import { tehranTodayKey } from "@/lib/date/range";
 import { isSupabaseConfigured } from "@/lib/env";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { moduleNavItems } from "@/lib/navigation";
 
 export const metadata = { title: "داشبورد" };
+
+const UNIT_LABELS: Record<string, string> = { g: "گرم", ml: "میلی‌لیتر", unit: "عدد" };
 
 export default function DashboardPage() {
   return (
@@ -33,16 +36,20 @@ async function DashboardGate() {
 
 async function DashboardContent() {
   await io();
+  const today = tehranTodayKey();
   // سه گزارش (امروز/ماه/۱۴ روز) از یک بار خواندن مشترک — به جای ۳ بار کوئری کامل
   const { today: todayReport, month: monthReport, trend: trendReport } = await loadDashboardReports();
   const topProducts = monthReport.products.slice(0, 5);
+  const purchasesToday = monthReport.purchasesByDay[today] ?? 0;
+  const lowStockItems = monthReport.lowStockItems;
 
   return (
     <>
-      <PageHeader title="داشبورد" description="نمای کلی فروش، سود، هشدارها و روند کافه" />
+      <PageHeader title="داشبورد" description="نمای کلی فروش، خرید، سود و کمبودهای انبار کافه" />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Kpi label="فروش امروز (خالص)" value={formatToman(todayReport.netSales)} sub={`${formatNumber(todayReport.ordersCount)} سفارش`} />
+        <Kpi label="خرید امروز" value={formatToman(purchasesToday)} sub="جریان نقدی خرید مواد" />
         <Kpi label="سود ناخالص امروز" value={formatToman(todayReport.grossProfit)} tone={todayReport.grossProfit < 0 ? "danger" : "success"} />
         <Kpi label="فروش ماه جاری" value={formatToman(monthReport.netSales)} sub={`${formatNumber(monthReport.ordersCount)} سفارش`} />
         <Kpi label="سود خالص ماه جاری" value={formatToman(monthReport.netProfit)} tone={monthReport.netProfit < 0 ? "danger" : "success"} />
@@ -55,6 +62,34 @@ async function DashboardContent() {
         </Card>
 
         <div className="space-y-4">
+          <Card>
+            <CardHeader title="کمبودهای انبار" description="مواد زیر حد هشدار (کم‌موجودی‌ترین اول)" actions={<TriangleAlert className="h-4 w-4 text-muted" />} />
+            <CardBody className="space-y-1.5">
+              {lowStockItems.length === 0 ? (
+                <p className="flex items-center gap-1.5 text-xs text-success"><CircleCheck className="h-4 w-4" /> موجودی همهٔ مواد بالای حد هشدار است.</p>
+              ) : (
+                <>
+                  <ul className="space-y-1.5 text-xs">
+                    {lowStockItems.slice(0, 8).map((it) => (
+                      <li key={it.name} className="flex items-center justify-between gap-2 rounded border border-border bg-background px-2 py-1.5">
+                        <span className="truncate">{it.name}</span>
+                        <span className="shrink-0 font-semibold text-warning">
+                          {formatNumber(it.quantity, { fractionDigits: 3 })} از {formatNumber(it.threshold)} {UNIT_LABELS[it.unit] ?? it.unit}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {lowStockItems.length > 8 ? (
+                    <p className="text-[11px] text-muted">و {formatNumber(lowStockItems.length - 8)} مورد دیگر…</p>
+                  ) : null}
+                  <Link href="/inventory" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                    مشاهده و اصلاح در انبار <ArrowLeft className="h-3 w-3" />
+                  </Link>
+                </>
+              )}
+            </CardBody>
+          </Card>
+
           <Card>
             <CardHeader title="هشدارها" />
             <CardBody className="space-y-2.5 text-xs">

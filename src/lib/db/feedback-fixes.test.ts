@@ -184,3 +184,40 @@ describe("دکمه‌های پرداخت POS", () => {
     expect(paymentPlan).toContain("bank_transfer");
   });
 });
+
+describe("داشبورد — صفحه اصلی با اطلاعات روز", () => {
+  const dashboard = read("src/app/(app)/page.tsx");
+  const reports = read("src/lib/data/reports.ts");
+  const sidebar = read("src/components/layout/sidebar.tsx");
+  const mobileNav = read("src/components/layout/mobile-nav.tsx");
+
+  it("کارت‌های فروش روز، خرید روز و کمبودهای انبار در داشبورد هستند", () => {
+    expect(dashboard).toContain("خرید امروز");
+    expect(dashboard).toContain("purchasesByDay");
+    expect(dashboard).toContain("کمبودهای انبار");
+    expect(dashboard).toContain("lowStockItems");
+    expect(dashboard).toContain("فروش امروز");
+    expect(dashboard).toContain("lg:grid-cols-5");
+  });
+
+  it("گزارش‌ها خرید روز و فهرست کمبود انبار را محاسبه می‌کنند", () => {
+    expect(reports).toContain("purchasesByDay");
+    expect(reports).toContain("purchasesByDay[p.purchase_date]");
+    expect(reports).toContain("lowStockItems");
+    expect(reports).toContain("sort((a, b) => a.quantity - b.quantity)"); // کم‌موجودی‌ترین اول
+  });
+
+  it("داشبورد در Sidebar و منوی موبایل آیتم اول و مستقل (بدون گروه) است", () => {
+    expect(sidebar).toContain("dashboardNavItem");
+    expect(sidebar).toContain('role !== "staff" && role !== "guest"');
+    expect(mobileNav).toContain("dashboardNavItem");
+    const navigation = read("src/lib/navigation.ts");
+    expect(navigation).toContain("export const dashboardNavItem");
+    // داشبورد دیگر داخل هیچ گروهی نیست (فقط در تعریف مستقلش href: "/" دارد)
+    const groupsOnly = navigation.slice(
+      navigation.indexOf("export const navGroups"),
+      navigation.indexOf("export const allNavItems"),
+    );
+    expect(groupsOnly).not.toContain('href: "/"');
+  });
+});

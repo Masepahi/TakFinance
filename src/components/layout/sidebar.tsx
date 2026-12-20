@@ -6,6 +6,7 @@ import { useEffect, useSyncExternalStore, useState, type ReactNode } from "react
 import { ChevronsLeft, ChevronsRight, Coffee } from "lucide-react";
 import {
   SIDEBAR_COLLAPSED_KEY,
+  dashboardNavItem,
   nextCollapsed,
   resolveOpenGroups,
   visibleNavGroups,
@@ -218,6 +219,12 @@ export function Sidebar({
       </div>
 
       <nav aria-label="منوی اصلی" className="flex-1 overflow-y-auto px-3 py-4">
+        {/* داشبورد: آیتم مستقل اول منو — بدون گروه و بدون زیرمنو */}
+        {role !== "staff" && role !== "guest" ? (
+          <ul className="mb-4 border-b border-border pb-4">
+            <SidebarLink item={dashboardNavItem} pathname={pathname} compact={collapsed} />
+          </ul>
+        ) : null}
         <NavGroupSections
           groups={groups}
           pathname={pathname}

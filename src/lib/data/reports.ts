@@ -37,6 +37,8 @@ export interface SalesReport {
   purchasesCash: number;
   /** مجموع برگشت/مرجوعی خریدهای همان دوره (برای شفافیت گزارش مالی) */
   purchasesReturns: number;
+  /** مبلغ خرید به تفکیک روز (کلید روز میلادی) — برای «خرید امروز» داشبورد */
+  purchasesByDay: Record<string, number>;
   inventoryValue: number;
   wastePercent: number;
   daily: Array<{ day: string; label: string; revenue: number; profit: number; orders: number }>;
@@ -48,6 +50,8 @@ export interface SalesReport {
   wasteByCategory: Array<{ name: string; amount: number }>;
   breakEven: ReturnType<typeof computeBreakEven>;
   lowStockCount: number;
+  /** مواد زیر حد هشدار (نام، موجودی، حد) — برای بخش «کمبودهای انبار» داشبورد */
+  lowStockItems: Array<{ name: string; quantity: number; threshold: number; unit: string }>;
   lowMargin: Array<{ name: string; margin: number | null; price: number; cost: number }>;
   consumption: Array<{ name: string; theoretical: number; actual: number; unit: string }>;
 }
@@ -192,11 +196,27 @@ function buildSalesReport(rows: ReportRows, fromKey: string, toKey: string): Sal
     (s, p) => s + p.purchase_items.reduce((t, it) => t + it.returned_quantity * it.unit_price, 0),
     0,
   );
+  const purchasesByDay: Record<string, number> = {};
+  for (const p of purchasesInRange) {
+    purchasesByDay[p.purchase_date] =
+      Math.round(((purchasesByDay[p.purchase_date] ?? 0) + p.grand_total) * 100) / 100;
+  }
 
   const inventoryRows = rows.inventory;
   const ingMap = new Map(rows.ingredients.map((i) => [i.id, i]));
   const inventoryValue = inventoryRows.reduce((s, r) => s + Number(r.quantity) * (ingMap.get(r.ingredient_id)?.average_cost ?? 0), 0);
-  const lowStockCount = rows.ingredients.filter((i) => i.is_active && i.low_stock_threshold > 0 && inventoryRows.filter((r) => r.ingredient_id === i.id).reduce((s, r) => s + Number(r.quantity), 0) <= i.low_stock_threshold).length;
+  const stockOf = (id: string) =>
+    inventoryRows.filter((r) => r.ingredient_id === id).reduce((s, r) => s + Number(r.quantity), 0);
+  const lowStockItems = rows.ingredients
+    .filter((i) => i.is_active && Number(i.low_stock_threshold) > 0 && stockOf(i.id) <= Number(i.low_stock_threshold))
+    .map((i) => ({
+      name: i.name,
+      quantity: Math.round(stockOf(i.id) * 1000) / 1000,
+      threshold: Number(i.low_stock_threshold),
+      unit: i.unit,
+    }))
+    .sort((a, b) => a.quantity - b.quantity);
+  const lowStockCount = lowStockItems.length;
 
   // روند روزانه
   const dayKeys = enumerateDayKeys(fromKey, toKey);
@@ -328,10 +348,10 @@ function buildSalesReport(rows: ReportRows, fromKey: string, toKey: string): Sal
     ordersCount: paidOrders.length,
     grossSales, discounts, netSales, cogs, wasteCost, grossProfit,
     operatingExpenses, fixedExpenses, variableExpenses, netProfit,
-    purchasesCash, purchasesReturns, inventoryValue,
+    purchasesCash, purchasesReturns, purchasesByDay, inventoryValue,
     wastePercent: wastePercent(wasteCost, cogs),
     daily, byPayment, byHour, products, byCategory,
-    expensesByCategory, wasteByCategory, breakEven, lowStockCount, lowMargin, consumption,
+    expensesByCategory, wasteByCategory, breakEven, lowStockCount, lowStockItems, lowMargin, consumption,
   };
 }
 

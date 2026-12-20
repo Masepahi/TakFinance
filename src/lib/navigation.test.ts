@@ -7,6 +7,7 @@ import {
   activeGroupTitle,
   allNavItems,
   canRoleAccessHref,
+  dashboardNavItem,
   moduleNavItems,
   navGroups,
   primaryMobileNavItems,
@@ -126,9 +127,10 @@ describe("نقشه راه پروژه", () => {
 });
 
 describe("ناوبری — محدودسازی بر اساس نقش", () => {
-  it("مدیر همه ۱۴ آیتم منو را می‌بیند", () => {
+  it("مدیر همه ۱۵ آیتم گروه‌بندی‌شده را می‌بیند (داشبورد مستقل است)", () => {
     const adminItems = visibleNavGroups("admin").flatMap((g) => g.items);
-    expect(adminItems).toHaveLength(allNavItems.length);
+    expect(adminItems).toHaveLength(allNavItems.length - 1);
+    expect(allNavItems[0].href).toBe("/");
   });
 
   it("کارمند فقط «ثبت سفارش» و «خرید» را می‌بیند", () => {
@@ -166,10 +168,10 @@ describe("ناوبری — محدودسازی بر اساس نقش", () => {
     }
   });
 
-  it("حالت بدون پیکربندی (null) همه منو را نشان می‌دهد و مهمان (guest) هیچ‌چیز", () => {
+  it("حالت بدون پیکربندی (null) همه گروه‌ها را نشان می‌دهد و مهمان (guest) هیچ‌چیز", () => {
     expect(
       visibleNavGroups(null).flatMap((g) => g.items).length,
-    ).toBe(allNavItems.length);
+    ).toBe(allNavItems.length - 1); // داشبورد خارج از گروه‌هاست و جدا رندر می‌شود
     expect(visibleNavGroups("guest")).toEqual([]);
   });
 
@@ -231,7 +233,8 @@ describe("منوی گروه‌بندی‌شده (زیرمنوی بازشونده
     expect(activeGroupTitle("/recipes", groups)).toBe("منو و محصولات");
     expect(activeGroupTitle("/finance", groups)).toBe("مالی و گزارش‌ها");
     expect(activeGroupTitle("/break-even", groups)).toBe("مالی و گزارش‌ها");
-    expect(activeGroupTitle("/", groups)).toBe("مدیریت سیستم");
+    // داشبورد آیتم مستقل است و در هیچ گروهی نیست
+    expect(activeGroupTitle("/", groups)).toBeNull();
     expect(activeGroupTitle("/health", groups)).toBe("مدیریت سیستم");
     expect(activeGroupTitle("/does-not-exist", groups)).toBeNull();
   });
@@ -246,6 +249,9 @@ describe("منوی گروه‌بندی‌شده (زیرمنوی بازشونده
     expect(open["منو و محصولات"]).toBe(false);
     expect(open["مالی و گزارش‌ها"]).toBe(false);
     expect(open["مدیریت سیستم"]).toBe(false);
+    // در داشبورد (آیتم مستقل) هیچ گروهی باز نمی‌شود
+    const openHome = resolveOpenGroups("/", groups, {});
+    expect(Object.values(openHome).every((v) => v === false)).toBe(true);
   });
 
   it("رأی صریح کاربر بر پیش‌فرض فعال مقدم است (بستن گروه فعال ممکن است)", () => {
@@ -260,5 +266,17 @@ describe("منوی گروه‌بندی‌شده (زیرمنوی بازشونده
     expect(staffGroups).toHaveLength(1);
     expect(staffGroups[0].title).toBe("عملیات روزانه");
     expect(staffGroups[0].items.map((i) => i.href)).toEqual(["/orders", "/purchases"]);
+  });
+
+  it("داشبورد آیتم مستقل اول منو و خارج از همه گروه‌هاست (بدون زیرمنو)", () => {
+    expect(allNavItems[0]).toBe(dashboardNavItem);
+    expect(dashboardNavItem.href).toBe("/");
+    expect(dashboardNavItem.label).toBe("داشبورد");
+    for (const group of navGroups) {
+      expect(group.items.some((i) => i.href === "/"), group.title).toBe(false);
+    }
+    // داشبورد برای کارمند دیده نمی‌شود ولی برای مدیر/حالت بدون پیکربندی قابل دسترس است
+    expect(canRoleAccessHref("staff", "/")).toBe(false);
+    expect(canRoleAccessHref("admin", "/")).toBe(true);
   });
 });

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Menu, X } from "lucide-react";
 import {
+  dashboardNavItem,
   primaryMobileNavItemsFor,
   resolveOpenGroups,
   visibleNavGroups,
@@ -117,6 +118,24 @@ export function MobileNav({
             </div>
 
             <nav aria-label="همه ماژول‌ها" className="flex-1 overflow-y-auto px-3 py-4">
+              {role !== "staff" && role !== "guest" ? (
+                <ul className="mb-4 border-b border-border pb-4">
+                  <li>
+                    <Link
+                      href="/"
+                      aria-current={pathname === "/" ? "page" : undefined}
+                      className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm ${
+                        pathname === "/"
+                          ? "bg-primary-soft font-semibold text-primary"
+                          : "text-muted hover:bg-neutral-100 hover:text-foreground"
+                      }`}
+                    >
+                      <dashboardNavItem.icon aria-hidden className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{dashboardNavItem.label}</span>
+                    </Link>
+                  </li>
+                </ul>
+              ) : null}
               <NavGroupSections
                 groups={groups}
                 pathname={pathname}

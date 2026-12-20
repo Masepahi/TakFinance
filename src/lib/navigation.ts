@@ -68,6 +68,28 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+/**
+ * داشبورد: آیتم مستقل منو — بالای گروه‌ها و بدون زیرمنوی بازشونده.
+ * (در `allNavItems` اولین آیتم است تا همهٔ مصرف‌کننده‌ها ترتیب درست ببینند.)
+ */
+export const dashboardNavItem: NavItem = {
+  href: "/",
+  label: "داشبورد",
+  shortLabel: "داشبورد",
+  description: "نمای کلی فروش، خرید، سود و کمبودهای انبار کافه",
+  milestone: "M6",
+  status: "ready",
+  highlights: [
+    "فروش امروز، این هفته و این ماه",
+    "خریدهای امروز (جریان نقدی)",
+    "سود ناخالص و سود خالص",
+    "کمبودهای انبار و محصولات کم‌حاشیه",
+    "پرفروش‌ترین محصولات",
+    "پیشرفت تا نقطه سر به سر",
+  ],
+  icon: LayoutDashboard,
+};
+
 export const navGroups: NavGroup[] = [
   {
     title: "عملیات روزانه",
@@ -288,23 +310,6 @@ export const navGroups: NavGroup[] = [
     title: "مدیریت سیستم",
     items: [
       {
-        href: "/",
-        label: "داشبورد",
-        shortLabel: "داشبورد",
-        description: "نمای کلی فروش، سود و هشدارهای امروز کافه",
-        milestone: "M6",
-        status: "ready",
-        highlights: [
-          "فروش امروز، این هفته و این ماه",
-          "سود ناخالص و سود خالص",
-          "پرفروش‌ترین و کم‌فروش‌ترین محصولات",
-          "توزیع روش‌های پرداخت و ساعت‌های شلوغ",
-          "هشدارهای انبار و محصولات کم‌حاشیه",
-          "پیشرفت تا نقطه سر به سر",
-        ],
-        icon: LayoutDashboard,
-      },
-      {
         href: "/backups",
         label: "پشتیبان‌گیری و بایگانی",
         shortLabel: "پشتیبان",
@@ -370,8 +375,11 @@ export const navGroups: NavGroup[] = [
   },
 ];
 
-/** همه آیتم‌های ناوبری به ترتیب نمایش. */
-export const allNavItems: NavItem[] = navGroups.flatMap((group) => group.items);
+/** همه آیتم‌های ناوبری به ترتیب نمایش (داشبورد اول). */
+export const allNavItems: NavItem[] = [
+  dashboardNavItem,
+  ...navGroups.flatMap((group) => group.items),
+];
 
 /** فقط ماژول‌های اصلی (بدون صفحه‌های سیستمی). */
 export const moduleNavItems: NavItem[] = allNavItems.filter(
