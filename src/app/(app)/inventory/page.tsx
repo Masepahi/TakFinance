@@ -6,6 +6,7 @@ import { requireAdminPage } from "@/lib/auth/guards";
 import { formatJalali } from "@/lib/date/jalali";
 import { tehranTodayKey } from "@/lib/date/range";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { AdjustForm } from "./adjust-form";
 import { InventoryList, type InventoryListRow } from "./inventory-list";
@@ -158,30 +159,36 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           <CardHeader title="تاریخچه حرکت‌های موجودی" description="خرید، مصرف سفارش، ضایعات، برگشت و اصلاح — با دلیل و تاریخ" actions={<History className="h-4 w-4 text-muted" />} />
           <CardBody>
             {movements.length === 0 ? <p className="text-xs text-muted">حرکتی ثبت نشده است.</p> : (
-              <div className="max-h-80 overflow-y-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-border text-muted">
-                      <th className="px-2 py-1.5 text-start font-medium">ماده</th>
-                      <th className="px-2 py-1.5 text-start font-medium">نوع</th>
-                      <th className="px-2 py-1.5 text-start font-medium">مقدار</th>
-                      <th className="px-2 py-1.5 text-start font-medium">دلیل</th>
-                      <th className="px-2 py-1.5 text-start font-medium">تاریخ</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {movements.map((m) => (
-                      <tr key={m.id} className="border-b border-border last:border-0">
-                        <td className="px-2 py-1.5">{ingMap.get(m.ingredient_id)?.name ?? "—"}</td>
-                        <td className="px-2 py-1.5">{MOVE_LABELS[m.movement_type] ?? m.movement_type}</td>
-                        <td className={`px-2 py-1.5 ${m.quantity < 0 ? "text-danger" : "text-success"}`}>{formatNumber(m.quantity, { fractionDigits: 3 })}</td>
-                        <td className="px-2 py-1.5 text-muted">{m.reason ?? "—"}</td>
-                        <td className="whitespace-nowrap px-2 py-1.5 text-muted">{formatJalali(m.occurred_at, { style: "short" })}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <SortableTable
+                className="max-h-80"
+                tableClassName="w-full text-xs"
+                headerCellClass="px-2 py-1.5 text-start font-medium"
+                emptyMessage="حرکتی ثبت نشده است."
+                columns={[
+                  { key: "name", label: "ماده" },
+                  { key: "type", label: "نوع" },
+                  { key: "qty", label: "مقدار" },
+                  { key: "reason", label: "دلیل" },
+                  { key: "date", label: "تاریخ" },
+                ]}
+                rows={movements.map((m) => ({
+                  key: m.id,
+                  sort: {
+                    date: m.occurred_at,
+                    name: ingMap.get(m.ingredient_id)?.name ?? "",
+                    type: MOVE_LABELS[m.movement_type] ?? m.movement_type,
+                    qty: Number(m.quantity),
+                    reason: m.reason ?? "",
+                  },
+                  cells: [
+                    <td key="name" className="px-2 py-1.5">{ingMap.get(m.ingredient_id)?.name ?? "—"}</td>,
+                    <td key="type" className="px-2 py-1.5">{MOVE_LABELS[m.movement_type] ?? m.movement_type}</td>,
+                    <td key="qty" className={`px-2 py-1.5 ${m.quantity < 0 ? "text-danger" : "text-success"}`}>{formatNumber(m.quantity, { fractionDigits: 3 })}</td>,
+                    <td key="reason" className="px-2 py-1.5 text-muted">{m.reason ?? "—"}</td>,
+                    <td key="date" className="whitespace-nowrap px-2 py-1.5 text-muted">{formatJalali(m.occurred_at, { style: "short" })}</td>,
+                  ],
+                }))}
+              />
             )}
           </CardBody>
         </Card>

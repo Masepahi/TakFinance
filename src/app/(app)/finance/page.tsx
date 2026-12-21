@@ -9,6 +9,7 @@ import { tehranTodayKey } from "@/lib/date/range";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { loadSalesReport, type SalesReport } from "@/lib/data/reports";
 import { buildStatement } from "@/lib/finance/statement";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { getAdminClient } from "@/lib/supabase/admin";
 
 export const metadata = { title: "درآمد و گزارش مالی" };
@@ -135,41 +136,44 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
             description="تاریخ، مبلغ و جزئیات اقلام هر فاکتور"
             actions={<Link href="/purchases" className="text-xs font-medium text-primary hover:underline">ثبت خرید جدید</Link>}
           />
-          <div className="max-h-[420px] overflow-y-auto">
-            <table className="w-full min-w-[520px] text-sm">
-              <thead>
-                <tr className="border-b border-border bg-background text-xs text-muted">
-                  <th className="px-3 py-2.5 text-start font-medium">تاریخ</th>
-                  <th className="px-3 py-2.5 text-start font-medium">فاکتور</th>
-                  <th className="px-3 py-2.5 text-start font-medium">اقلام</th>
-                  <th className="px-3 py-2.5 text-start font-medium">مبلغ</th>
-                </tr>
-              </thead>
-              <tbody>
-                {purchases.length === 0 ? <tr><td colSpan={4} className="px-4 py-6 text-center text-muted">خریدی در این دوره ثبت نشده است.</td></tr> : null}
-                {purchases.map((p) => (
-                  <tr key={p.id} className="border-b border-border align-top last:border-0">
-                    <td className="whitespace-nowrap px-3 py-2.5 text-xs">{formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" })}</td>
-                    <td className="px-3 py-2.5 text-xs text-muted" dir="ltr">{p.invoice_no ?? "—"}</td>
-                    <td className="px-3 py-2.5 text-xs">
-                      <details>
-                        <summary className="cursor-pointer text-primary">{formatNumber(p.purchase_items.length)} قلم</summary>
-                        <ul className="mt-1 space-y-0.5 text-[11px] text-muted">
-                          {p.purchase_items.map((it, idx) => (
-                            <li key={idx} className="flex justify-between gap-2">
-                              <span>{ingredientName(it.ingredients) ?? "ماده"} × {formatNumber(it.quantity, { fractionDigits: 3 })}</span>
-                              <span>{formatToman(Number(it.quantity) * Number(it.unit_price))}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5">{formatToman(p.grand_total)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <SortableTable
+            className="max-h-[420px]"
+            tableClassName="w-full min-w-[520px] text-sm"
+            rowClassName="border-b border-border align-top last:border-0"
+            emptyMessage="خریدی در این دوره ثبت نشده است."
+            columns={[
+              { key: "date", label: "تاریخ" },
+              { key: "invoice", label: "فاکتور" },
+              { key: "items", label: "اقلام", noSort: true },
+              { key: "amount", label: "مبلغ" },
+            ]}
+            rows={purchases.map((p) => ({
+              key: p.id,
+              sort: {
+                date: p.purchase_date,
+                invoice: p.invoice_no ?? "",
+                amount: Number(p.grand_total),
+              },
+              cells: [
+                <td key="date" className="whitespace-nowrap px-3 py-2.5 text-xs">{formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" })}</td>,
+                <td key="invoice" className="px-3 py-2.5 text-xs text-muted" dir="ltr">{p.invoice_no ?? "—"}</td>,
+                <td key="items" className="px-3 py-2.5 text-xs">
+                  <details>
+                    <summary className="cursor-pointer text-primary">{formatNumber(p.purchase_items.length)} قلم</summary>
+                    <ul className="mt-1 space-y-0.5 text-[11px] text-muted">
+                      {p.purchase_items.map((it, idx) => (
+                        <li key={idx} className="flex justify-between gap-2">
+                          <span>{ingredientName(it.ingredients) ?? "ماده"} × {formatNumber(it.quantity, { fractionDigits: 3 })}</span>
+                          <span>{formatToman(Number(it.quantity) * Number(it.unit_price))}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </td>,
+                <td key="amount" className="whitespace-nowrap px-3 py-2.5">{formatToman(p.grand_total)}</td>,
+              ],
+            }))}
+          />
         </Card>
 
         <Card>

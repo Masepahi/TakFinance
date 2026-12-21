@@ -6,6 +6,7 @@ import { Boxes, Wheat } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 
 export interface InventoryListRow {
@@ -49,6 +50,8 @@ export function InventoryList({ rows }: { rows: InventoryListRow[] }) {
     if (r.threshold > 0 && r.qty <= r.threshold) return <Badge tone="warning">کم‌موجودی</Badge>;
     return <Badge tone="success">مناسب</Badge>;
   };
+  const statusRank = (r: InventoryListRow) =>
+    !r.isActive ? 3 : r.qty <= 0 ? 2 : r.threshold > 0 && r.qty <= r.threshold ? 1 : 0;
 
   return (
     <Card>
@@ -86,54 +89,52 @@ export function InventoryList({ rows }: { rows: InventoryListRow[] }) {
           </Link>
         </div>
 
-        <div className="max-h-[520px] overflow-y-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border bg-background text-xs text-muted">
-                <th className="px-2 py-2 text-start font-medium">ماده</th>
-                <th className="px-2 py-2 text-start font-medium">موجودی</th>
-                <th className="px-2 py-2 text-start font-medium">ارزش</th>
-                <th className="px-2 py-2 text-start font-medium">وضعیت</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="px-3 py-8 text-center text-xs text-muted">
-                    هیچ ماده‌ای با عبارت «{query}» پیدا نشد.
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setText("");
-                        setQuery("");
-                        setCategory("all");
-                      }}
-                      className="ms-2 text-primary underline hover:text-primary-hover"
-                    >
-                      پاک کردن جست‌وجو
-                    </button>
-                  </td>
-                </tr>
-              ) : null}
-              {visible.map((r) => (
-                <tr key={r.id} className="border-b border-border last:border-0">
-                  <td className="px-2 py-2">
-                    <p className="text-sm font-medium">{r.name}</p>
-                    <p className="text-[11px] text-muted">{r.category} · {formatToman(r.averageCost)}/{UNIT_LABELS[r.unit] ?? r.unit}</p>
-                  </td>
-                  <td className="whitespace-nowrap px-2 py-2 text-sm">
-                    <span className={r.qty <= 0 ? "font-semibold text-danger" : r.threshold > 0 && r.qty <= r.threshold ? "font-semibold text-warning" : "font-semibold"}>
-                      {formatNumber(r.qty, { fractionDigits: 3 })}
-                    </span>
-                    <span className="text-[11px] text-muted"> {UNIT_LABELS[r.unit] ?? r.unit}</span>
-                  </td>
-                  <td className="whitespace-nowrap px-2 py-2 text-xs text-muted">{formatToman(r.value)}</td>
-                  <td className="px-2 py-2">{statusBadge(r)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <SortableTable
+          className="max-h-[520px]"
+          tableClassName="w-full text-sm"
+          emptyMessage="هیچ ماده‌ای با این عبارت پیدا نشد."
+          headerCellClass="px-2 py-2 text-start font-medium"
+          columns={[
+            { key: "name", label: "ماده" },
+            { key: "qty", label: "موجودی" },
+            { key: "value", label: "ارزش" },
+            { key: "status", label: "وضعیت" },
+          ]}
+          rows={visible.map((r) => ({
+            key: r.id,
+            sort: { name: r.name, qty: r.qty, value: r.value, status: statusRank(r) },
+            cells: [
+              <td key="name" className="px-2 py-2">
+                <p className="text-sm font-medium">{r.name}</p>
+                <p className="text-[11px] text-muted">{r.category} · {formatToman(r.averageCost)}/{UNIT_LABELS[r.unit] ?? r.unit}</p>
+              </td>,
+              <td key="qty" className="whitespace-nowrap px-2 py-2 text-sm">
+                <span className={r.qty <= 0 ? "font-semibold text-danger" : r.threshold > 0 && r.qty <= r.threshold ? "font-semibold text-warning" : "font-semibold"}>
+                  {formatNumber(r.qty, { fractionDigits: 3 })}
+                </span>
+                <span className="text-[11px] text-muted"> {UNIT_LABELS[r.unit] ?? r.unit}</span>
+              </td>,
+              <td key="value" className="whitespace-nowrap px-2 py-2 text-xs text-muted">{formatToman(r.value)}</td>,
+              <td key="status" className="px-2 py-2">{statusBadge(r)}</td>,
+            ],
+          }))}
+        />
+        {visible.length === 0 && (query || category !== "all") ? (
+          <p className="text-center text-xs text-muted">
+            جست‌وجو/فیلتر فعلی نتیجه‌ای ندارد.{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setText("");
+                setQuery("");
+                setCategory("all");
+              }}
+              className="text-primary underline hover:text-primary-hover"
+            >
+              پاک کردن جست‌وجو
+            </button>
+          </p>
+        ) : null}
       </CardBody>
     </Card>
   );

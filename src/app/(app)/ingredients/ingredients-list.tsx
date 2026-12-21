@@ -6,6 +6,7 @@ import { Boxes, Pencil, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { addPackSizeAction, updateIngredientAction } from "./actions";
 
@@ -92,88 +93,92 @@ export function IngredientsList({
           </Link>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
-            <thead>
-              <tr className="border-b border-border bg-background text-xs text-muted">
-                <th className="px-3 py-2.5 text-start font-medium">ماده</th>
-                <th className="px-3 py-2.5 text-start font-medium">دسته</th>
-                <th className="px-3 py-2.5 text-start font-medium">واحد</th>
-                <th className="px-3 py-2.5 text-start font-medium">موجودی</th>
-                <th className="px-3 py-2.5 text-start font-medium">میانگین خرید</th>
-                <th className="px-3 py-2.5 text-start font-medium">وضعیت</th>
-                <th className="px-3 py-2.5 text-start font-medium">مدیریت</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-sm text-muted">
-                    هیچ ماده‌ای با عبارت «{query}» پیدا نشد.
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setText("");
-                        setQuery("");
-                        setCategory("all");
-                      }}
-                      className="ms-2 text-primary underline hover:text-primary-hover"
-                    >
-                      پاک کردن جست‌وجو
-                    </button>
-                  </td>
-                </tr>
-              ) : null}
-              {visible.map((ing) => {
-                const low = ing.isActive && ing.threshold > 0 && ing.stock <= ing.threshold;
-                const myPacks = packs.filter((p) => p.ingredient_id === ing.id);
-                return (
-                  <tr key={ing.id} className="border-b border-border align-top last:border-0">
-                    <td className="px-3 py-3">
-                      <p className="flex items-center gap-2 font-medium">{ing.name} {!ing.isActive ? <Badge tone="neutral">غیرفعال</Badge> : null}</p>
-                      <p className="mt-0.5 text-[11px] text-muted">حد هشدار {formatNumber(ing.threshold)} {UNIT_LABELS[ing.unit]}</p>
-                    </td>
-                    <td className="px-3 py-3 text-xs">{ing.category}</td>
-                    <td className="px-3 py-3 text-xs">{UNIT_LABELS[ing.unit] ?? ing.unit}</td>
-                    <td className="px-3 py-3">
-                      <span className={ing.stock <= 0 ? "font-semibold text-danger" : low ? "font-semibold text-warning" : "font-semibold"}>
-                        {formatNumber(ing.stock, { fractionDigits: 3 })}
-                      </span>
-                      {ing.stock <= 0 ? <p className="text-[11px] text-danger">ناموجود</p> : low ? <p className="text-[11px] text-warning">کم‌موجودی</p> : null}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-xs">{formatToman(ing.averageCost)} / {UNIT_LABELS[ing.unit]}</td>
-                    <td className="px-3 py-3">{ing.isActive ? <Badge tone="success">فعال</Badge> : <Badge tone="neutral">غیرفعال</Badge>}</td>
-                    <td className="px-3 py-3">
-                      <details>
-                        <summary className="inline-flex cursor-pointer items-center gap-1 text-xs text-primary"><Pencil className="h-3.5 w-3.5" /> ویرایش</summary>
-                        <div className="mt-2 w-72 space-y-2 rounded-lg border border-border bg-background p-3">
-                          <form action={updateIngredientAction} className="space-y-2">
-                            <input type="hidden" name="id" value={ing.id} />
-                            <input name="name" defaultValue={ing.name} required className={inputCls} aria-label="نام" />
-                            <input name="category" defaultValue={ing.category} list="ingredient-categories" placeholder="دسته‌بندی" className={inputCls} aria-label="دسته‌بندی" />
-                            <input name="threshold" defaultValue={ing.threshold} dir="ltr" inputMode="decimal" className={inputCls} aria-label="حد هشدار" />
-                            <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="isActive" defaultChecked={ing.isActive} className="accent-[var(--color-primary)]" /> فعال</label>
-                            <button className={btnTiny}>ذخیره مشخصات</button>
-                          </form>
-                          <form action={addPackSizeAction} className="space-y-2 border-t border-border pt-2">
-                            <p className="text-[11px] font-semibold text-foreground">اندازه بسته‌بندی</p>
-                            <input type="hidden" name="ingredientId" value={ing.id} />
-                            <div className="grid grid-cols-2 gap-2">
-                              <input name="label" placeholder="بسته ۱ کیلویی" required className={inputCls} aria-label="نام بسته" />
-                              <input name="baseQuantity" placeholder="مقدار پایه" required dir="ltr" inputMode="decimal" className={inputCls} aria-label="مقدار پایه" />
-                            </div>
-                            <button className={btnTiny}><Plus className="h-3 w-3" /> افزودن بسته</button>
-                            {myPacks.length > 0 ? <p className="text-[11px] text-muted">{myPacks.map((p) => `${p.label} = ${formatNumber(p.base_quantity)} ${UNIT_LABELS[ing.unit]}`).join(" · ")}</p> : null}
-                          </form>
+        <SortableTable
+          tableClassName="w-full min-w-[720px] text-sm"
+          rowClassName="border-b border-border align-top last:border-0"
+          emptyMessage="هیچ ماده‌ای با این عبارت پیدا نشد."
+          columns={[
+            { key: "name", label: "ماده" },
+            { key: "category", label: "دسته" },
+            { key: "unit", label: "واحد" },
+            { key: "stock", label: "موجودی" },
+            { key: "avg", label: "میانگین خرید" },
+            { key: "status", label: "وضعیت" },
+            { key: "actions", label: "مدیریت", noSort: true },
+          ]}
+          rows={visible.map((ing) => {
+            const low = ing.isActive && ing.threshold > 0 && ing.stock <= ing.threshold;
+            const myPacks = packs.filter((p) => p.ingredient_id === ing.id);
+            return {
+              key: ing.id,
+              sort: {
+                name: ing.name,
+                category: ing.category,
+                unit: UNIT_LABELS[ing.unit] ?? ing.unit,
+                stock: ing.stock,
+                avg: ing.averageCost,
+                status: ing.isActive ? (ing.stock <= 0 ? 2 : low ? 1 : 0) : 3,
+              },
+              cells: [
+                <td key="name" className="px-3 py-3">
+                  <p className="flex items-center gap-2 font-medium">{ing.name} {!ing.isActive ? <Badge tone="neutral">غیرفعال</Badge> : null}</p>
+                  <p className="mt-0.5 text-[11px] text-muted">حد هشدار {formatNumber(ing.threshold)} {UNIT_LABELS[ing.unit]}</p>
+                </td>,
+                <td key="cat" className="px-3 py-3 text-xs">{ing.category}</td>,
+                <td key="unit" className="px-3 py-3 text-xs">{UNIT_LABELS[ing.unit] ?? ing.unit}</td>,
+                <td key="stock" className="px-3 py-3">
+                  <span className={ing.stock <= 0 ? "font-semibold text-danger" : low ? "font-semibold text-warning" : "font-semibold"}>
+                    {formatNumber(ing.stock, { fractionDigits: 3 })}
+                  </span>
+                  {ing.stock <= 0 ? <p className="text-[11px] text-danger">ناموجود</p> : low ? <p className="text-[11px] text-warning">کم‌موجودی</p> : null}
+                </td>,
+                <td key="avg" className="whitespace-nowrap px-3 py-3 text-xs">{formatToman(ing.averageCost)} / {UNIT_LABELS[ing.unit]}</td>,
+                <td key="status" className="px-3 py-3">{ing.isActive ? <Badge tone="success">فعال</Badge> : <Badge tone="neutral">غیرفعال</Badge>}</td>,
+                <td key="actions" className="px-3 py-3">
+                  <details>
+                    <summary className="inline-flex cursor-pointer items-center gap-1 text-xs text-primary"><Pencil className="h-3.5 w-3.5" /> ویرایش</summary>
+                    <div className="mt-2 w-72 space-y-2 rounded-lg border border-border bg-background p-3">
+                      <form action={updateIngredientAction} className="space-y-2">
+                        <input type="hidden" name="id" value={ing.id} />
+                        <input name="name" defaultValue={ing.name} required className={inputCls} aria-label="نام" />
+                        <input name="category" defaultValue={ing.category} list="ingredient-categories" placeholder="دسته‌بندی" className={inputCls} aria-label="دسته‌بندی" />
+                        <input name="threshold" defaultValue={ing.threshold} dir="ltr" inputMode="decimal" className={inputCls} aria-label="حد هشدار" />
+                        <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="isActive" defaultChecked={ing.isActive} className="accent-[var(--color-primary)]" /> فعال</label>
+                        <button className={btnTiny}>ذخیره مشخصات</button>
+                      </form>
+                      <form action={addPackSizeAction} className="space-y-2 border-t border-border pt-2">
+                        <p className="text-[11px] font-semibold text-foreground">اندازه بسته‌بندی</p>
+                        <input type="hidden" name="ingredientId" value={ing.id} />
+                        <div className="grid grid-cols-2 gap-2">
+                          <input name="label" placeholder="بسته ۱ کیلویی" required className={inputCls} aria-label="نام بسته" />
+                          <input name="baseQuantity" placeholder="مقدار پایه" required dir="ltr" inputMode="decimal" className={inputCls} aria-label="مقدار پایه" />
                         </div>
-                      </details>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                        <button className={btnTiny}><Plus className="h-3 w-3" /> افزودن بسته</button>
+                        {myPacks.length > 0 ? <p className="text-[11px] text-muted">{myPacks.map((p) => `${p.label} = ${formatNumber(p.base_quantity)} ${UNIT_LABELS[ing.unit]}`).join(" · ")}</p> : null}
+                      </form>
+                    </div>
+                  </details>
+                </td>,
+              ],
+            };
+          })}
+        />
+        {visible.length === 0 && (query || category !== "all") ? (
+          <p className="text-center text-xs text-muted">
+            جست‌وجو/فیلتر فعلی نتیجه‌ای ندارد.{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setText("");
+                setQuery("");
+                setCategory("all");
+              }}
+              className="text-primary underline hover:text-primary-hover"
+            >
+              پاک کردن جست‌وجو
+            </button>
+          </p>
+        ) : null}
       </CardBody>
     </Card>
   );

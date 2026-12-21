@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Loader2, Scale } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { defaultRangeKeys, loadSalesReport } from "@/lib/data/reports";
 import { isValidDayKey, tehranTodayKey } from "@/lib/date/range";
@@ -82,28 +83,40 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
       <Card>
         <CardHeader title="حاشیه مشارکت محصولات" description="قیمت فروش میانگین، بهای تمام‌شده میانگین و حاشیه هر قلم" />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-sm">
-            <thead><tr className="border-b border-border bg-background text-xs text-muted"><th className="px-3 py-2 text-start font-medium">محصول</th><th className="px-3 py-2 text-start font-medium">تعداد</th><th className="px-3 py-2 text-start font-medium">حاشیه هر قلم</th><th className="px-3 py-2 text-start font-medium">سهم از درآمد</th><th className="px-3 py-2 text-start font-medium">نسبت حاشیه</th></tr></thead>
-            <tbody>
-              {r.products.length === 0 ? <tr><td colSpan={5} className="px-4 py-6 text-center text-muted">فروشی در این بازه ثبت نشده است.</td></tr> : null}
-              {r.products.map((p) => {
-                const unitPrice = p.quantity > 0 ? p.revenue / p.quantity : 0;
-                const unitCost = p.quantity > 0 ? p.cost / p.quantity : 0;
-                const share = be.revenue > 0 ? (p.revenue / be.revenue) * 100 : 0;
-                return (
-                  <tr key={p.productId ?? p.name} className="border-b border-border last:border-0">
-                    <td className="px-3 py-2">{p.name}</td>
-                    <td className="px-3 py-2">{formatNumber(p.quantity)}</td>
-                    <td className="px-3 py-2">{formatToman(unitPrice - unitCost)}</td>
-                    <td className="px-3 py-2">{formatNumber(share, { fractionDigits: 1 })}٪</td>
-                    <td className="px-3 py-2">{unitPrice > 0 ? `${formatNumber(((unitPrice - unitCost) / unitPrice) * 100, { fractionDigits: 1 })}٪` : "—"}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <SortableTable
+          tableClassName="w-full min-w-[560px] text-sm"
+          emptyMessage="فروشی در این بازه ثبت نشده است."
+          columns={[
+            { key: "name", label: "محصول" },
+            { key: "qty", label: "تعداد" },
+            { key: "unitMargin", label: "حاشیه هر قلم" },
+            { key: "share", label: "سهم از درآمد" },
+            { key: "ratio", label: "نسبت حاشیه" },
+          ]}
+          rows={r.products.map((p) => {
+            const unitPrice = p.quantity > 0 ? p.revenue / p.quantity : 0;
+            const unitCost = p.quantity > 0 ? p.cost / p.quantity : 0;
+            const share = be.revenue > 0 ? (p.revenue / be.revenue) * 100 : 0;
+            const ratio = unitPrice > 0 ? ((unitPrice - unitCost) / unitPrice) * 100 : null;
+            return {
+              key: p.productId ?? p.name,
+              sort: {
+                name: p.name,
+                qty: p.quantity,
+                unitMargin: unitPrice - unitCost,
+                share,
+                ratio,
+              },
+              cells: [
+                <td key="name" className="px-3 py-2">{p.name}</td>,
+                <td key="qty" className="px-3 py-2">{formatNumber(p.quantity)}</td>,
+                <td key="unitMargin" className="px-3 py-2">{formatToman(unitPrice - unitCost)}</td>,
+                <td key="share" className="px-3 py-2">{formatNumber(share, { fractionDigits: 1 })}٪</td>,
+                <td key="ratio" className="px-3 py-2">{ratio !== null ? `${formatNumber(ratio, { fractionDigits: 1 })}٪` : "—"}</td>,
+              ],
+            };
+          })}
+        />
       </Card>
     </div>
   );

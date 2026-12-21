@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { ConfirmActionForm } from "@/components/ui/confirm-submit";
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireAdminPage } from "@/lib/auth/guards";
@@ -200,83 +201,85 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
       <Card>
         <CardHeader title={`هزینه‌های ثبت‌شده (${formatNumber(exps.length)})`} description="بر اساس تاریخ تحقق هزینه؛ ویرایش و حذف با ثبت Audit" actions={<Receipt className="h-4 w-4 text-muted" />} />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
-            <thead>
-              <tr className="border-b border-border bg-background text-xs text-muted">
-                <th className="px-3 py-2.5 text-start font-medium">تاریخ</th>
-                <th className="px-3 py-2.5 text-start font-medium">عنوان</th>
-                <th className="px-3 py-2.5 text-start font-medium">دسته</th>
-                <th className="px-3 py-2.5 text-start font-medium">مبلغ</th>
-                <th className="px-3 py-2.5 text-start font-medium">توضیح</th>
-                <th className="px-3 py-2.5 text-start font-medium">عملیات</th>
-              </tr>
-            </thead>
-            <tbody>
-              {exps.length === 0 ? (
-                <tr><td colSpan={6} className="px-4 py-6 text-center text-muted">هزینه‌ای مطابق فیلترها ثبت نشده است.</td></tr>
-              ) : null}
-              {exps.map((e) => {
-                const cat = catMap.get(e.category_id);
-                return (
-                  <tr key={e.id} className="border-b border-border align-top last:border-0">
-                    <td className="whitespace-nowrap px-3 py-2.5 text-xs">{formatJalali(`${e.incurred_date}T12:00:00Z`, { style: "short" })}</td>
-                    <td className="px-3 py-2.5">
-                      <span className="font-medium">{e.title ?? expenseCategoryLabel(cat?.code) ?? "هزینه"}</span>
-                      {e.is_recurring ? <Badge tone="neutral">ماهانه</Badge> : null}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs">
-                      {cat ? expenseCategoryLabel(cat.code) ?? cat.name : "—"}
-                      <span className="text-muted"> · {cat?.kind === "fixed" ? "ثابت" : "متغیر"}</span>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5">{formatToman(e.amount)}</td>
-                    <td className="px-3 py-2.5 text-xs text-muted">{e.description ?? "—"}</td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <details>
-                          <summary className="cursor-pointer text-[11px] text-primary">ویرایش</summary>
-                          <form action={updateExpenseAction} className="mt-2 w-72 space-y-2 rounded-lg border border-border bg-background p-3">
-                            <input type="hidden" name="id" value={e.id} />
-                            <label className="block text-[11px]"><span className="mb-1 block">عنوان</span>
-                              <input name="title" defaultValue={e.title ?? ""} required maxLength={120} className={inputCls} />
-                            </label>
-                            <div className="grid grid-cols-2 gap-2">
-                              <label className="block text-[11px]"><span className="mb-1 block">مبلغ</span>
-                                <input name="amount" defaultValue={e.amount} dir="ltr" inputMode="decimal" required className={inputCls} />
-                              </label>
-                              <JalaliDateInput name="incurredDate" defaultValue={e.incurred_date} label="تاریخ" />
-                            </div>
-                            <label className="block text-[11px]"><span className="mb-1 block">دسته‌بندی</span>
-                              <select name="categoryCode" defaultValue={cat?.code ?? "other"} className={inputCls}>
-                                <optgroup label={EXPENSE_KIND_LABELS.fixed}>
-                                  {fixedCats.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
-                                </optgroup>
-                                <optgroup label={EXPENSE_KIND_LABELS.variable}>
-                                  {variableCats.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
-                                </optgroup>
-                              </select>
-                            </label>
-                            <label className="block text-[11px]"><span className="mb-1 block">توضیح</span>
-                              <input name="description" defaultValue={e.description ?? ""} maxLength={200} className={inputCls} />
-                            </label>
-                            <SubmitButton pendingText="در حال ذخیره…" className={btnTiny}>ذخیره تغییرات</SubmitButton>
-                          </form>
-                        </details>
-                        <ConfirmActionForm
-                          action={deleteExpenseAction}
-                          confirmMessage={`هزینه «${e.title ?? "بدون عنوان"}» حذف شود؟ این عملیات با تأیید نهایی انجام می‌شود و در Audit Log ثبت می‌ماند.`}
-                          fields={{ id: e.id }}
-                        >
-                          حذف
-                        </ConfirmActionForm>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <SortableTable
+          tableClassName="w-full min-w-[720px] text-sm"
+          rowClassName="border-b border-border align-top last:border-0"
+          emptyMessage="هزینه‌ای مطابق فیلترها ثبت نشده است."
+          columns={[
+            { key: "date", label: "تاریخ" },
+            { key: "title", label: "عنوان" },
+            { key: "category", label: "دسته" },
+            { key: "amount", label: "مبلغ" },
+            { key: "description", label: "توضیح" },
+            { key: "actions", label: "عملیات", noSort: true },
+          ]}
+          rows={exps.map((e) => {
+            const cat = catMap.get(e.category_id);
+            return {
+              key: e.id,
+              sort: {
+                date: e.incurred_date,
+                title: e.title ?? "",
+                category: cat ? (expenseCategoryLabel(cat.code) ?? cat.name) : "",
+                amount: Number(e.amount),
+                description: e.description ?? "",
+              },
+              cells: [
+                <td key="date" className="whitespace-nowrap px-3 py-2.5 text-xs">{formatJalali(`${e.incurred_date}T12:00:00Z`, { style: "short" })}</td>,
+                <td key="title" className="px-3 py-2.5">
+                  <span className="font-medium">{e.title ?? expenseCategoryLabel(cat?.code) ?? "هزینه"}</span>
+                  {e.is_recurring ? <Badge tone="neutral">ماهانه</Badge> : null}
+                </td>,
+                <td key="category" className="px-3 py-2.5 text-xs">
+                  {cat ? expenseCategoryLabel(cat.code) ?? cat.name : "—"}
+                  <span className="text-muted"> · {cat?.kind === "fixed" ? "ثابت" : "متغیر"}</span>
+                </td>,
+                <td key="amount" className="whitespace-nowrap px-3 py-2.5">{formatToman(e.amount)}</td>,
+                <td key="desc" className="px-3 py-2.5 text-xs text-muted">{e.description ?? "—"}</td>,
+                <td key="actions" className="px-3 py-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <details>
+                      <summary className="cursor-pointer text-[11px] text-primary">ویرایش</summary>
+                      <form action={updateExpenseAction} className="mt-2 w-72 space-y-2 rounded-lg border border-border bg-background p-3">
+                        <input type="hidden" name="id" value={e.id} />
+                        <label className="block text-[11px]"><span className="mb-1 block">عنوان</span>
+                          <input name="title" defaultValue={e.title ?? ""} required maxLength={120} className={inputCls} />
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="block text-[11px]"><span className="mb-1 block">مبلغ</span>
+                            <input name="amount" defaultValue={e.amount} dir="ltr" inputMode="decimal" required className={inputCls} />
+                          </label>
+                          <JalaliDateInput name="incurredDate" defaultValue={e.incurred_date} label="تاریخ" />
+                        </div>
+                        <label className="block text-[11px]"><span className="mb-1 block">دسته‌بندی</span>
+                          <select name="categoryCode" defaultValue={cat?.code ?? "other"} className={inputCls}>
+                            <optgroup label={EXPENSE_KIND_LABELS.fixed}>
+                              {fixedCats.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                            </optgroup>
+                            <optgroup label={EXPENSE_KIND_LABELS.variable}>
+                              {variableCats.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                            </optgroup>
+                          </select>
+                        </label>
+                        <label className="block text-[11px]"><span className="mb-1 block">توضیح</span>
+                          <input name="description" defaultValue={e.description ?? ""} maxLength={200} className={inputCls} />
+                        </label>
+                        <SubmitButton pendingText="در حال ذخیره…" className={btnTiny}>ذخیره تغییرات</SubmitButton>
+                      </form>
+                    </details>
+                    <ConfirmActionForm
+                      action={deleteExpenseAction}
+                      confirmMessage={`هزینه «${e.title ?? "بدون عنوان"}» حذف شود؟ این عملیات با تأیید نهایی انجام می‌شود و در Audit Log ثبت می‌ماند.`}
+                      fields={{ id: e.id }}
+                    >
+                      حذف
+                    </ConfirmActionForm>
+                  </div>
+                </td>,
+              ],
+            };
+          })}
+        />
       </Card>
 
       <Card>
@@ -285,48 +288,49 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           description="این مبالغ در بهای تمام‌شده محصولات لحاظ شده‌اند؛ جداگانه به هزینه‌های عملیاتی اضافه نمی‌شوند (بدون دوباره‌شماری)"
           actions={<Link href="/finance" className="text-xs font-medium text-primary hover:underline">گزارش مالی کامل</Link>}
         />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] text-sm">
-            <thead>
-              <tr className="border-b border-border bg-background text-xs text-muted">
-                <th className="px-3 py-2.5 text-start font-medium">تاریخ</th>
-                <th className="px-3 py-2.5 text-start font-medium">فاکتور</th>
-                <th className="px-3 py-2.5 text-start font-medium">اقلام</th>
-                <th className="px-3 py-2.5 text-start font-medium">مبلغ خرید</th>
-                <th className="px-3 py-2.5 text-start font-medium">مرجوعی</th>
-              </tr>
-            </thead>
-            <tbody>
-              {purchases.length === 0 ? (
-                <tr><td colSpan={5} className="px-4 py-6 text-center text-muted">خریدی در این بازه ثبت نشده است.</td></tr>
-              ) : null}
-              {purchases.map((p) => {
-                const returned = p.purchase_items.reduce((s, it) => s + Number(it.returned_quantity) * Number(it.unit_price), 0);
-                return (
-                  <tr key={p.id} className="border-b border-border align-top last:border-0">
-                    <td className="whitespace-nowrap px-3 py-2.5 text-xs">{formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" })}</td>
-                    <td className="px-3 py-2.5 text-xs text-muted" dir="ltr">{p.invoice_no ?? "—"}</td>
-                    <td className="px-3 py-2.5 text-xs">
-                      <details>
-                        <summary className="cursor-pointer text-primary">جزئیات ({formatNumber(p.purchase_items.length)} قلم)</summary>
-                        <ul className="mt-1 space-y-0.5 text-[11px] text-muted">
-                          {p.purchase_items.map((it, idx) => (
-                            <li key={idx} className="flex justify-between gap-2">
-                              <span>{ingredientName(it.ingredients) ?? "ماده"} × {formatNumber(it.quantity, { fractionDigits: 3 })}</span>
-                              <span>{formatToman(Number(it.quantity) * Number(it.unit_price))}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5">{formatToman(p.grand_total)}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-danger">{returned > 0 ? formatToman(returned) : "—"}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <SortableTable
+          tableClassName="w-full min-w-[680px] text-sm"
+          rowClassName="border-b border-border align-top last:border-0"
+          emptyMessage="خریدی در این بازه ثبت نشده است."
+          columns={[
+            { key: "date", label: "تاریخ" },
+            { key: "invoice", label: "فاکتور" },
+            { key: "items", label: "اقلام", noSort: true },
+            { key: "amount", label: "مبلغ خرید" },
+            { key: "returned", label: "مرجوعی" },
+          ]}
+          rows={purchases.map((p) => {
+            const returned = p.purchase_items.reduce((s, it) => s + Number(it.returned_quantity) * Number(it.unit_price), 0);
+            return {
+              key: p.id,
+              sort: {
+                date: p.purchase_date,
+                invoice: p.invoice_no ?? "",
+                amount: Number(p.grand_total),
+                returned,
+              },
+              cells: [
+                <td key="date" className="whitespace-nowrap px-3 py-2.5 text-xs">{formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" })}</td>,
+                <td key="invoice" className="px-3 py-2.5 text-xs text-muted" dir="ltr">{p.invoice_no ?? "—"}</td>,
+                <td key="items" className="px-3 py-2.5 text-xs">
+                  <details>
+                    <summary className="cursor-pointer text-primary">جزئیات ({formatNumber(p.purchase_items.length)} قلم)</summary>
+                    <ul className="mt-1 space-y-0.5 text-[11px] text-muted">
+                      {p.purchase_items.map((it, idx) => (
+                        <li key={idx} className="flex justify-between gap-2">
+                          <span>{ingredientName(it.ingredients) ?? "ماده"} × {formatNumber(it.quantity, { fractionDigits: 3 })}</span>
+                          <span>{formatToman(Number(it.quantity) * Number(it.unit_price))}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </td>,
+                <td key="amount" className="whitespace-nowrap px-3 py-2.5">{formatToman(p.grand_total)}</td>,
+                <td key="returned" className="whitespace-nowrap px-3 py-2.5 text-danger">{returned > 0 ? formatToman(returned) : "—"}</td>,
+              ],
+            };
+          })}
+        />
         <CardBody className="border-t border-border text-[11px] text-muted">
           جمع خریدهای این دوره: {formatToman(purchasesTotal)} {purchasesReturns > 0 ? `· شامل مرجوعی ${formatToman(purchasesReturns)}` : ""} — این مبلغ «خروج نقدی» است؛ در صورت درآمد و هزینه صرفاً از مسیر بهای مواد در سود لحاظ می‌شود.
           <Link href="/finance" className="ms-2 inline-flex items-center gap-1 font-medium text-primary hover:underline"><PieChart className="h-3 w-3" /> صورت مالی</Link>

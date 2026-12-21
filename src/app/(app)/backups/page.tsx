@@ -4,6 +4,7 @@ import { CheckCircle2, Database, Download, FileJson, Loader2, ShieldCheck, Trash
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatBytes } from "@/lib/data/csv";
@@ -93,39 +94,48 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
       <Card>
         <CardHeader title={`فهرست پشتیبان‌ها (${formatNumber(backups.length)})`} description="دانلود فایل کامل، خروجی اکسل هر بخش، بررسی سلامت و حذف" />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] text-sm">
-            <thead><tr className="border-b border-border bg-background text-xs text-muted"><th className="px-3 py-2.5 text-start font-medium">تاریخ ساخت</th><th className="px-3 py-2.5 text-start font-medium">وضعیت</th><th className="px-3 py-2.5 text-start font-medium">حجم</th><th className="px-3 py-2.5 text-start font-medium">عملیات</th></tr></thead>
-            <tbody>
-              {backups.length === 0 ? <tr><td colSpan={4} className="px-4 py-6 text-center text-muted">هنوز پشتیبانی ساخته نشده است.</td></tr> : null}
-              {backups.map((b) => {
-                const meta = STATUS_META[b.status] ?? { label: b.status, tone: "neutral" as BadgeTone };
-                return (
-                  <tr key={b.id} className="border-b border-border align-top last:border-0">
-                    <td className="px-3 py-3 text-xs">{formatJalaliDateTime(b.created_at, "fa")}</td>
-                    <td className="px-3 py-3"><Badge tone={meta.tone}>{meta.label}</Badge></td>
-                    <td className="whitespace-nowrap px-3 py-3 text-xs">{formatBytes(Number(b.size_bytes))}</td>
-                    <td className="px-3 py-3">
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                        <a href={`/api/backups/${b.id}?format=json`} className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-muted hover:text-foreground"><Download className="h-3.5 w-3.5" /> دانلود JSON</a>
-                        <Link href={`/backups/${b.id}`} className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-muted hover:text-foreground"><CheckCircle2 className="h-3.5 w-3.5" /> مشاهده بایگانی</Link>
-                        <form action={verifyBackupAction}>
-                          <input type="hidden" name="id" value={b.id} />
-                          <SubmitButton pendingText="در حال بررسی…" className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-muted hover:text-foreground"><ShieldCheck className="h-3.5 w-3.5" /> اعتبارسنجی</SubmitButton>
-                        </form>
-                        <form action={deleteBackupAction}>
-                          <input type="hidden" name="id" value={b.id} />
-                          <SubmitButton pendingText="در حال حذف…" className="inline-flex items-center gap-1 rounded-md border border-danger/30 bg-surface px-2 py-1 text-danger" title="حذف با تأیید؛ آخرین پشتیبان سالم حذف نمی‌شود"><Trash2 className="h-3.5 w-3.5" /> حذف</SubmitButton>
-                        </form>
-                      </div>
-                      {b.row_counts ? <p className="mt-1.5 text-[11px] text-muted">جدول‌های کلیدی: سفارش {formatNumber(b.row_counts.orders ?? 0)} · اقلام {formatNumber(b.row_counts.order_items ?? 0)} · محصولات {formatNumber(b.row_counts.products ?? 0)} · مواد {formatNumber(b.row_counts.ingredients ?? 0)}</p> : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <SortableTable
+          tableClassName="w-full min-w-[860px] text-sm"
+          rowClassName="border-b border-border align-top last:border-0"
+          emptyMessage="هنوز پشتیبانی ساخته نشده است."
+          columns={[
+            { key: "date", label: "تاریخ ساخت" },
+            { key: "status", label: "وضعیت" },
+            { key: "size", label: "حجم" },
+            { key: "actions", label: "عملیات", noSort: true },
+          ]}
+          rows={backups.map((b) => {
+            const meta = STATUS_META[b.status] ?? { label: b.status, tone: "neutral" as BadgeTone };
+            return {
+              key: b.id,
+              sort: {
+                date: b.created_at,
+                status: meta.label,
+                size: Number(b.size_bytes),
+              },
+              cells: [
+                <td key="date" className="px-3 py-3 text-xs">{formatJalaliDateTime(b.created_at, "fa")}</td>,
+                <td key="status" className="px-3 py-3"><Badge tone={meta.tone}>{meta.label}</Badge></td>,
+                <td key="size" className="whitespace-nowrap px-3 py-3 text-xs">{formatBytes(Number(b.size_bytes))}</td>,
+                <td key="actions" className="px-3 py-3">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <a href={`/api/backups/${b.id}?format=json`} className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-muted hover:text-foreground"><Download className="h-3.5 w-3.5" /> دانلود JSON</a>
+                    <Link href={`/backups/${b.id}`} className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-muted hover:text-foreground"><CheckCircle2 className="h-3.5 w-3.5" /> مشاهده بایگانی</Link>
+                    <form action={verifyBackupAction}>
+                      <input type="hidden" name="id" value={b.id} />
+                      <SubmitButton pendingText="در حال بررسی…" className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-muted hover:text-foreground"><ShieldCheck className="h-3.5 w-3.5" /> اعتبارسنجی</SubmitButton>
+                    </form>
+                    <form action={deleteBackupAction}>
+                      <input type="hidden" name="id" value={b.id} />
+                      <SubmitButton pendingText="در حال حذف…" className="inline-flex items-center gap-1 rounded-md border border-danger/30 bg-surface px-2 py-1 text-danger" title="حذف با تأیید؛ آخرین پشتیبان سالم حذف نمی‌شود"><Trash2 className="h-3.5 w-3.5" /> حذف</SubmitButton>
+                    </form>
+                  </div>
+                  {b.row_counts ? <p className="mt-1.5 text-[11px] text-muted">جدول‌های کلیدی: سفارش {formatNumber(b.row_counts.orders ?? 0)} · اقلام {formatNumber(b.row_counts.order_items ?? 0)} · محصولات {formatNumber(b.row_counts.products ?? 0)} · مواد {formatNumber(b.row_counts.ingredients ?? 0)}</p> : null}
+                </td>,
+              ],
+            };
+          })}
+        />
       </Card>
       <p className="text-[11px] text-muted">خروجی سازگار با اکسل هر بخش از صفحه «مشاهده بایگانی» در دسترس است.</p>
     </div>

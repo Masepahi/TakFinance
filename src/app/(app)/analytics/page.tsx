@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { Loader2 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { BusyHoursChart, PaymentPieChart, SalesTrendChart, SimpleBarChart } from "@/components/charts/charts";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { defaultRangeKeys } from "@/lib/data/reports";
@@ -88,23 +89,34 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title="عملکرد محصولات" description="فروش، بهای تمام‌شده، سود و حاشیه سود" />
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[600px] text-sm">
-              <thead><tr className="border-b border-border bg-background text-xs text-muted"><th className="px-3 py-2 text-start font-medium">محصول</th><th className="px-3 py-2 text-start font-medium">تعداد</th><th className="px-3 py-2 text-start font-medium">درآمد</th><th className="px-3 py-2 text-start font-medium">سود</th><th className="px-3 py-2 text-start font-medium">حاشیه</th></tr></thead>
-              <tbody>
-                {r.products.length === 0 ? <tr><td colSpan={5} className="px-4 py-6 text-center text-muted">فروشی در این بازه ثبت نشده است.</td></tr> : null}
-                {r.products.map((p) => (
-                  <tr key={p.productId ?? p.name} className="border-b border-border last:border-0">
-                    <td className="px-3 py-2">{p.name}<span className="block text-[11px] text-muted">{p.category}</span></td>
-                    <td className="px-3 py-2">{formatNumber(p.quantity)}</td>
-                    <td className="whitespace-nowrap px-3 py-2">{formatToman(p.revenue)}</td>
-                    <td className="whitespace-nowrap px-3 py-2">{formatToman(p.revenue - p.cost)}</td>
-                    <td className="px-3 py-2 text-xs">{p.marginPercent === null ? "—" : `${formatNumber(p.marginPercent, { fractionDigits: 1 })}٪`}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <SortableTable
+            tableClassName="w-full min-w-[600px] text-sm"
+            emptyMessage="فروشی در این بازه ثبت نشده است."
+            columns={[
+              { key: "name", label: "محصول" },
+              { key: "qty", label: "تعداد" },
+              { key: "revenue", label: "درآمد" },
+              { key: "profit", label: "سود" },
+              { key: "margin", label: "حاشیه" },
+            ]}
+            rows={r.products.map((p) => ({
+              key: p.productId ?? p.name,
+              sort: {
+                name: p.name,
+                qty: p.quantity,
+                revenue: p.revenue,
+                profit: p.revenue - p.cost,
+                margin: p.marginPercent,
+              },
+              cells: [
+                <td key="name" className="px-3 py-2">{p.name}<span className="block text-[11px] text-muted">{p.category}</span></td>,
+                <td key="qty" className="px-3 py-2">{formatNumber(p.quantity)}</td>,
+                <td key="revenue" className="whitespace-nowrap px-3 py-2">{formatToman(p.revenue)}</td>,
+                <td key="profit" className="whitespace-nowrap px-3 py-2">{formatToman(p.revenue - p.cost)}</td>,
+                <td key="margin" className="px-3 py-2 text-xs">{p.marginPercent === null ? "—" : `${formatNumber(p.marginPercent, { fractionDigits: 1 })}٪`}</td>,
+              ],
+            }))}
+          />
         </Card>
         <div className="space-y-4">
           <Card>
@@ -134,25 +146,29 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
       <Card>
         <CardHeader title="مصرف نظری در برابر مصرف واقعی" description="نظری: از روی دستور پخت فعلی و اقلام فروش‌رفته · واقعی: حرکت‌های مصرف و ضایعات ثبت‌شده در انبار" />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px] text-sm">
-            <thead><tr className="border-b border-border bg-background text-xs text-muted"><th className="px-3 py-2 text-start font-medium">ماده</th><th className="px-3 py-2 text-start font-medium">مصرف نظری</th><th className="px-3 py-2 text-start font-medium">مصرف واقعی (مصرف + ضایعات)</th><th className="px-3 py-2 text-start font-medium">اختلاف</th></tr></thead>
-            <tbody>
-              {r.consumption.length === 0 ? <tr><td colSpan={4} className="px-4 py-6 text-center text-muted">در این بازه مصرفی ثبت نشده است.</td></tr> : null}
-              {r.consumption.map((c) => {
-                const diff = c.actual - c.theoretical;
-                return (
-                  <tr key={c.name} className="border-b border-border last:border-0">
-                    <td className="px-3 py-2">{c.name}</td>
-                    <td className="px-3 py-2">{formatNumber(c.theoretical, { fractionDigits: 3 })}</td>
-                    <td className="px-3 py-2">{formatNumber(c.actual, { fractionDigits: 3 })}</td>
-                    <td className={`px-3 py-2 ${diff > 0 ? "text-warning" : "text-success"}`}>{diff > 0 ? "+" : ""}{formatNumber(diff, { fractionDigits: 3 })}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <SortableTable
+          tableClassName="w-full min-w-[560px] text-sm"
+          emptyMessage="در این بازه مصرفی ثبت نشده است."
+          columns={[
+            { key: "name", label: "ماده" },
+            { key: "theoretical", label: "مصرف نظری" },
+            { key: "actual", label: "مصرف واقعی (مصرف + ضایعات)" },
+            { key: "diff", label: "اختلاف" },
+          ]}
+          rows={r.consumption.map((c) => {
+            const diff = c.actual - c.theoretical;
+            return {
+              key: c.name,
+              sort: { name: c.name, theoretical: c.theoretical, actual: c.actual, diff },
+              cells: [
+                <td key="name" className="px-3 py-2">{c.name}</td>,
+                <td key="theoretical" className="px-3 py-2">{formatNumber(c.theoretical, { fractionDigits: 3 })}</td>,
+                <td key="actual" className="px-3 py-2">{formatNumber(c.actual, { fractionDigits: 3 })}</td>,
+                <td key="diff" className={`px-3 py-2 ${diff > 0 ? "text-warning" : "text-success"}`}>{diff > 0 ? "+" : ""}{formatNumber(diff, { fractionDigits: 3 })}</td>,
+              ],
+            };
+          })}
+        />
       </Card>
     </div>
   );

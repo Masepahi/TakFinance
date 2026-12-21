@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatJalali } from "@/lib/date/jalali";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { WasteForm, type WasteIngredient } from "./waste-form";
 
@@ -122,27 +123,40 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       </div>
       <Card>
         <CardHeader title={`تاریخچه ضایعات (${formatNumber(waste.length)})`} />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[680px] text-sm">
-            <thead><tr className="border-b border-border bg-background text-xs text-muted"><th className="px-3 py-2.5 text-start font-medium">زمان</th><th className="px-3 py-2.5 text-start font-medium">ماده</th><th className="px-3 py-2.5 text-start font-medium">دسته</th><th className="px-3 py-2.5 text-start font-medium">مقدار</th><th className="px-3 py-2.5 text-start font-medium">هزینه</th><th className="px-3 py-2.5 text-start font-medium">دلیل</th></tr></thead>
-            <tbody>
-              {waste.length === 0 ? <tr><td colSpan={6} className="px-4 py-6 text-center text-muted">ضایعاتی ثبت نشده است.</td></tr> : null}
-              {waste.map((w) => (
-                <tr key={w.id} className="border-b border-border last:border-0">
-                  <td className="whitespace-nowrap px-3 py-2.5 text-xs">{formatJalali(w.occurred_at, { style: "short" })}</td>
-                  <td className="px-3 py-2.5">
-                    {targetName(w)}
-                    {w.product_id ? <span className="ms-1 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] text-warning">محصول</span> : null}
-                  </td>
-                  <td className="px-3 py-2.5 text-xs">{CAT_LABEL[w.category] ?? w.category}</td>
-                  <td className="px-3 py-2.5">{formatNumber(w.quantity, { fractionDigits: 3 })} {targetUnit(w)}</td>
-                  <td className="px-3 py-2.5">{formatToman(w.estimated_cost)}</td>
-                  <td className="px-3 py-2.5 text-xs text-muted">{w.reason}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <SortableTable
+          tableClassName="w-full min-w-[680px] text-sm"
+          emptyMessage="ضایعاتی ثبت نشده است."
+          columns={[
+            { key: "date", label: "زمان" },
+            { key: "name", label: "ماده" },
+            { key: "category", label: "دسته" },
+            { key: "qty", label: "مقدار" },
+            { key: "cost", label: "هزینه" },
+            { key: "reason", label: "دلیل" },
+          ]}
+          rows={waste.map((w) => ({
+            key: w.id,
+            sort: {
+              date: w.occurred_at,
+              name: targetName(w),
+              category: CAT_LABEL[w.category] ?? w.category,
+              qty: Number(w.quantity),
+              cost: Number(w.estimated_cost),
+              reason: w.reason,
+            },
+            cells: [
+              <td key="date" className="whitespace-nowrap px-3 py-2.5 text-xs">{formatJalali(w.occurred_at, { style: "short" })}</td>,
+              <td key="name" className="px-3 py-2.5">
+                {targetName(w)}
+                {w.product_id ? <span className="ms-1 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] text-warning">محصول</span> : null}
+              </td>,
+              <td key="category" className="px-3 py-2.5 text-xs">{CAT_LABEL[w.category] ?? w.category}</td>,
+              <td key="qty" className="px-3 py-2.5">{formatNumber(w.quantity, { fractionDigits: 3 })} {targetUnit(w)}</td>,
+              <td key="cost" className="px-3 py-2.5">{formatToman(w.estimated_cost)}</td>,
+              <td key="reason" className="px-3 py-2.5 text-xs text-muted">{w.reason}</td>,
+            ],
+          }))}
+        />
       </Card>
     </div>
   );

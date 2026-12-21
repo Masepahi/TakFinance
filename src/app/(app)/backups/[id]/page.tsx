@@ -4,6 +4,7 @@ import { ArrowLeft, Download, FileJson, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { SalesTrendChart } from "@/components/charts/charts";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { BACKUP_TABLES, isBackupTable } from "@/lib/data/csv";
@@ -71,20 +72,24 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
 
       <Card>
         <CardHeader title="بخش‌های موجود در بایگانی" description="تعداد رکوردهای هر بخش و امکان دانلود خروجی سازگار با اکسل" actions={<FileJson className="h-4 w-4 text-muted" />} />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[520px] text-sm">
-            <thead><tr className="border-b border-border bg-background text-xs text-muted"><th className="px-3 py-2.5 text-start font-medium">جدول</th><th className="px-3 py-2.5 text-start font-medium">تعداد ردیف</th><th className="px-3 py-2.5 text-start font-medium">خروجی CSV</th></tr></thead>
-            <tbody>
-              {tableNames.map((t) => (
-                <tr key={t} className="border-b border-border last:border-0">
-                  <td className="px-3 py-2 font-mono text-xs" dir="ltr">{t}</td>
-                  <td className="px-3 py-2 text-xs">{formatNumber((payload.data[t] ?? []).length)}</td>
-                  <td className="px-3 py-2"><a href={`/api/backups/${id}?format=csv&table=${t}`} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><Download className="h-3.5 w-3.5" /> دانلود CSV</a></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <SortableTable
+          tableClassName="w-full min-w-[520px] text-sm"
+          emptyMessage="جدولی در این بایگانی وجود ندارد."
+          columns={[
+            { key: "table", label: "جدول" },
+            { key: "count", label: "تعداد ردیف" },
+            { key: "csv", label: "خروجی CSV", noSort: true },
+          ]}
+          rows={tableNames.map((t) => ({
+            key: t,
+            sort: { table: t, count: (payload.data[t] ?? []).length },
+            cells: [
+              <td key="table" className="px-3 py-2 font-mono text-xs" dir="ltr">{t}</td>,
+              <td key="count" className="px-3 py-2 text-xs">{formatNumber((payload.data[t] ?? []).length)}</td>,
+              <td key="csv" className="px-3 py-2"><a href={`/api/backups/${id}?format=csv&table=${t}`} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><Download className="h-3.5 w-3.5" /> دانلود CSV</a></td>,
+            ],
+          }))}
+        />
       </Card>
       <p className="text-[11px] text-muted">این صفحه فقط فایل بایگانی را می‌خواند و هیچ داده‌ای را به پایگاه داده زنده برنمی‌گرداند. قابلیت‌های بازگردانی در BACKUP_AND_RECOVERY.md توضیح داده شده است.</p>
     </div>

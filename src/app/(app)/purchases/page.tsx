@@ -4,6 +4,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { ConfirmActionForm } from "@/components/ui/confirm-submit";
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
 import { PageHeader } from "@/components/ui/page-header";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { requireStaffOrAdminPage } from "@/lib/auth/guards";
 import { tehranTodayKey } from "@/lib/date/range";
@@ -149,28 +150,48 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
       <Card>
         <CardHeader title={isAdmin ? `تاریخچه خریدها (${formatNumber(purchases.length)})` : "خریدهای ثبت‌شده شما"} description={isAdmin ? `مانده پرداخت خریدها (خریدهای اخیر): ${formatToman(totalDebt)}` : "خریدهای ثبت‌شده قطعی‌اند؛ اصلاح فقط توسط مدیر امکان‌پذیر است."} />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[980px] text-sm">
-            <thead><tr className="border-b border-border bg-background text-xs text-muted"><th className="px-3 py-2.5 text-start font-medium">تاریخ</th><th className="px-3 py-2.5 text-start font-medium">تأمین‌کننده</th><th className="px-3 py-2.5 text-start font-medium">فاکتور</th><th className="px-3 py-2.5 text-start font-medium">مبلغ نهایی</th><th className="px-3 py-2.5 text-start font-medium">پرداختی</th><th className="px-3 py-2.5 text-start font-medium">مانده</th><th className="px-3 py-2.5 text-start font-medium">روش</th>{isAdmin ? <th className="px-3 py-2.5 text-start font-medium">عملیات</th> : null}</tr></thead>
-            <tbody>
-              {purchases.length === 0 ? <tr><td colSpan={isAdmin ? 8 : 7} className="px-4 py-6 text-center text-muted">خریدی ثبت نشده است.</td></tr> : null}
-              {purchases.map((p) => {
-                const debt = Math.max(Number(p.grand_total) - Number(p.paid_amount), 0);
-                const fullyReturned = Number(p.grand_total) === 0 && Number(p.paid_amount) > 0;
-                return (
-                  <tr key={p.id} className="border-b border-border align-top last:border-0">
-                    <td className="whitespace-nowrap px-3 py-2.5 text-xs">{formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" })}</td>
-                    <td className="px-3 py-2.5">{supMap.get(p.supplier_id ?? "") ?? "—"}</td>
-                    <td className="px-3 py-2.5 text-xs text-muted" dir="ltr">{p.invoice_no ?? "—"}</td>
-                    <td className="whitespace-nowrap px-3 py-2.5">
-                      {formatToman(p.grand_total)}
-                      {fullyReturned ? <span className="block text-[10px] text-muted">(پس از برگشت کامل)</span> : null}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-muted">{formatToman(p.paid_amount)}</td>
-                    <td className={`whitespace-nowrap px-3 py-2.5 ${debt > 0 ? "text-danger" : "text-success"}`}>{debt > 0 ? formatToman(debt) : "تسویه"}</td>
-                    <td className="px-3 py-2.5 text-xs">{payMethodNames.get(p.payment_method_id ?? "") ?? "—"}</td>
-                    {isAdmin ? (
-                      <td className="px-3 py-2.5">
+        <SortableTable
+          tableClassName="w-full min-w-[980px] text-sm"
+          rowClassName="border-b border-border align-top last:border-0"
+          emptyMessage="خریدی ثبت نشده است."
+          columns={[
+            { key: "date", label: "تاریخ" },
+            { key: "supplier", label: "تأمین‌کننده" },
+            { key: "invoice", label: "فاکتور" },
+            { key: "total", label: "مبلغ نهایی" },
+            { key: "paid", label: "پرداختی" },
+            { key: "debt", label: "مانده" },
+            { key: "method", label: "روش" },
+            ...(isAdmin ? [{ key: "actions", label: "عملیات", noSort: true }] : []),
+          ]}
+          rows={purchases.map((p) => {
+            const debt = Math.max(Number(p.grand_total) - Number(p.paid_amount), 0);
+            const fullyReturned = Number(p.grand_total) === 0 && Number(p.paid_amount) > 0;
+            return {
+              key: p.id,
+              sort: {
+                date: p.purchase_date,
+                supplier: supMap.get(p.supplier_id ?? "") ?? "",
+                invoice: p.invoice_no ?? "",
+                total: Number(p.grand_total),
+                paid: Number(p.paid_amount),
+                debt,
+                method: payMethodNames.get(p.payment_method_id ?? "") ?? "",
+              },
+              cells: [
+                <td key="date" className="whitespace-nowrap px-3 py-2.5 text-xs">{formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" })}</td>,
+                <td key="supplier" className="px-3 py-2.5">{supMap.get(p.supplier_id ?? "") ?? "—"}</td>,
+                <td key="invoice" className="px-3 py-2.5 text-xs text-muted" dir="ltr">{p.invoice_no ?? "—"}</td>,
+                <td key="total" className="whitespace-nowrap px-3 py-2.5">
+                  {formatToman(p.grand_total)}
+                  {fullyReturned ? <span className="block text-[10px] text-muted">(پس از برگشت کامل)</span> : null}
+                </td>,
+                <td key="paid" className="whitespace-nowrap px-3 py-2.5 text-muted">{formatToman(p.paid_amount)}</td>,
+                <td key="debt" className={`whitespace-nowrap px-3 py-2.5 ${debt > 0 ? "text-danger" : "text-success"}`}>{debt > 0 ? formatToman(debt) : "تسویه"}</td>,
+                <td key="method" className="px-3 py-2.5 text-xs">{payMethodNames.get(p.payment_method_id ?? "") ?? "—"}</td>,
+                ...(isAdmin
+                  ? [
+                      <td key="actions" className="px-3 py-2.5">
                         <div className="flex flex-col items-start gap-1.5">
                           <details>
                             <summary className="cursor-pointer text-[11px] text-primary">ویرایش مشخصات</summary>
@@ -208,14 +229,13 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                             حذف
                           </ConfirmActionForm>
                         </div>
-                      </td>
-                    ) : null}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      </td>,
+                    ]
+                  : []),
+              ],
+            };
+          })}
+        />
       </Card>
     </div>
   );

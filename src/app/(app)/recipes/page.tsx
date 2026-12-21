@@ -4,6 +4,7 @@ import { BookOpen, Loader2, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
@@ -125,30 +126,40 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                   <div>
                     <h3 className="mb-2 text-xs font-semibold text-muted">مواد اولیه ({formatNumber(recipeItems.length)})</h3>
                     {recipeItems.length === 0 ? <p className="text-sm text-muted">هنوز ماده‌ای به دستور پخت اضافه نشده است.</p> : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full min-w-[520px] text-sm">
-                          <thead><tr className="border-b border-border text-xs text-muted"><th className="px-2 py-2 text-start font-medium">ماده</th><th className="px-2 py-2 text-start font-medium">مقدار</th><th className="px-2 py-2 text-start font-medium">بهای سهم</th><th className="px-2 py-2 text-start font-medium" /></tr></thead>
-                          <tbody>
-                            {recipeItems.map((it) => {
-                              const ing = ingMap.get(it.ingredient_id);
-                              return (
-                                <tr key={it.id} className="border-b border-border last:border-0">
-                                  <td className="px-2 py-2">{ing?.name ?? "—"} <span className="text-xs text-muted">(میانگین {formatNumber(ing?.average_cost ?? 0)} تومان)</span></td>
-                                  <td className="px-2 py-2">{formatNumber(it.quantity)} {UNIT_LABELS[ing?.unit ?? "unit"]}</td>
-                                  <td className="px-2 py-2">{formatToman(it.quantity * (ing?.average_cost ?? 0))}</td>
-                                  <td className="px-2 py-2">
-                                    <form action={removeRecipeItemAction}>
-                                      <input type="hidden" name="id" value={it.id} />
-                                      <input type="hidden" name="productId" value={selected.id} />
-                                      <SubmitButton pendingText="در حال حذف…" className={btnTiny}><Trash2 className="h-3.5 w-3.5" /> حذف</SubmitButton>
-                                    </form>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
+                      <SortableTable
+                        tableClassName="w-full min-w-[520px] text-sm"
+                        headerCellClass="px-2 py-2 text-start font-medium"
+                        emptyMessage="ماده‌ای ثبت نشده است."
+                        columns={[
+                          { key: "name", label: "ماده" },
+                          { key: "qty", label: "مقدار" },
+                          { key: "cost", label: "بهای سهم" },
+                          { key: "actions", label: "", noSort: true },
+                        ]}
+                        rows={recipeItems.map((it) => {
+                          const ing = ingMap.get(it.ingredient_id);
+                          return {
+                            key: it.id,
+                            sort: {
+                              name: ing?.name ?? "",
+                              qty: Number(it.quantity),
+                              cost: Number(it.quantity) * Number(ing?.average_cost ?? 0),
+                            },
+                            cells: [
+                              <td key="name" className="px-2 py-2">{ing?.name ?? "—"} <span className="text-xs text-muted">(میانگین {formatNumber(ing?.average_cost ?? 0)} تومان)</span></td>,
+                              <td key="qty" className="px-2 py-2">{formatNumber(it.quantity)} {UNIT_LABELS[ing?.unit ?? "unit"]}</td>,
+                              <td key="cost" className="px-2 py-2">{formatToman(it.quantity * (ing?.average_cost ?? 0))}</td>,
+                              <td key="actions" className="px-2 py-2">
+                                <form action={removeRecipeItemAction}>
+                                  <input type="hidden" name="id" value={it.id} />
+                                  <input type="hidden" name="productId" value={selected.id} />
+                                  <SubmitButton pendingText="در حال حذف…" className={btnTiny}><Trash2 className="h-3.5 w-3.5" /> حذف</SubmitButton>
+                                </form>
+                              </td>,
+                            ],
+                          };
+                        })}
+                      />
                     )}
                   </div>
 

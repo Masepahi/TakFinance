@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { AccessDenied } from "@/components/ui/access-denied";
 import { UnconfiguredNotice } from "@/components/ui/unconfigured-notice";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { isRole, canManageUsers, ROLES, ROLE_LABELS, type Role } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -185,151 +186,138 @@ export async function UsersContent({
           title={`فهرست کاربران (${profiles.length})`}
           description="نقش‌ها و فعال بودن حساب‌ها را از اینجا مدیریت کنید. حذف کامل کاربر انجام نمی‌شود تا تاریخچه گزارش‌ها سالم بماند."
         />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-border bg-background text-xs text-muted">
-                <th scope="col" className="px-4 py-2.5 text-start font-medium">
-                  کاربر
-                </th>
-                <th scope="col" className="px-4 py-2.5 text-start font-medium">
-                  نقش
-                </th>
-                <th scope="col" className="px-4 py-2.5 text-start font-medium">
-                  وضعیت
-                </th>
-                <th scope="col" className="px-4 py-2.5 text-start font-medium">
-                  تاریخ عضویت
-                </th>
-                <th scope="col" className="px-4 py-2.5 text-start font-medium">
-                  فعال / غیرفعال
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {profiles.map((profile) => {
-                const role: Role = isRole(profile.role) ? profile.role : "staff";
-                const isActive = profile.is_active === true;
-                const isSelf = profile.id === user.id;
-                const email = emailById.get(profile.id);
-                const isLastActiveAdmin =
-                  role === "admin" && isActive && activeAdmins <= 1;
+        <SortableTable
+          tableClassName="w-full min-w-[720px] border-collapse text-sm"
+          headerCellClass="px-4 py-2.5 text-start font-medium"
+          emptyMessage="کاربری ثبت نشده است."
+          columns={[
+            { key: "name", label: "کاربر" },
+            { key: "role", label: "نقش" },
+            { key: "status", label: "وضعیت" },
+            { key: "created", label: "تاریخ عضویت" },
+            { key: "active", label: "فعال / غیرفعال", noSort: true },
+          ]}
+          rows={profiles.map((profile) => {
+            const role: Role = isRole(profile.role) ? profile.role : "staff";
+            const isActive = profile.is_active === true;
+            const isSelf = profile.id === user.id;
+            const email = emailById.get(profile.id);
+            const isLastActiveAdmin =
+              role === "admin" && isActive && activeAdmins <= 1;
 
-                return (
-                  <tr
-                    key={profile.id}
-                    className="border-b border-border last:border-0"
-                  >
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <span
-                          aria-hidden
-                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-bold text-primary"
-                        >
-                          {(profile.full_name || "؟").trim().charAt(0)}
+            return {
+              key: profile.id,
+              sort: {
+                name: profile.full_name || "",
+                role: ROLE_LABELS[role],
+                status: isActive ? 0 : 1,
+                created: profile.created_at,
+              },
+              cells: [
+                <td key="user" className="px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <span
+                      aria-hidden
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-bold text-primary"
+                    >
+                      {(profile.full_name || "؟").trim().charAt(0)}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 font-medium text-foreground">
+                        <span className="truncate">
+                          {profile.full_name || "بدون نام"}
                         </span>
-                        <div className="min-w-0">
-                          <p className="flex items-center gap-1.5 font-medium text-foreground">
-                            <span className="truncate">
-                              {profile.full_name || "بدون نام"}
-                            </span>
-                            {isSelf ? (
-                              <Badge tone="info" className="shrink-0">
-                                شما
-                              </Badge>
-                            ) : null}
-                          </p>
-                          <p className="truncate text-xs text-muted" dir="ltr">
-                            {email ?? "—"}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="px-4 py-3">
-                      <form
-                        action={updateUserRoleAction}
-                        className="flex items-center gap-1.5"
-                      >
-                        <input type="hidden" name="userId" value={profile.id} />
-                        <select
-                          name="role"
-                          defaultValue={role}
-                          disabled={isSelf}
-                          aria-label={`نقش ${profile.full_name || "کاربر"}`}
-                          className="rounded-md border border-border-strong bg-surface px-2 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none disabled:bg-background disabled:text-muted"
-                        >
-                          {ROLES.map((r) => (
-                            <option key={r} value={r}>
-                              {ROLE_LABELS[r]}
-                            </option>
-                          ))}
-                        </select>
-                        <SubmitButton
-                          type="submit"
-                          disabled={isSelf}
-                          pendingText="در حال ذخیره…"
-                          title={
-                            isSelf
-                              ? "نقش حساب خودتان را نمی‌توانید تغییر دهید"
-                              : "ذخیره نقش"
-                          }
-                          className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1.5 text-xs text-muted hover:border-border-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <UserCog aria-hidden className="h-3.5 w-3.5" />
-                          ثبت
-                        </SubmitButton>
-                      </form>
-                    </td>
-
-                    <td className="px-4 py-3">
+                        {isSelf ? (
+                          <Badge tone="info" className="shrink-0">
+                            شما
+                          </Badge>
+                        ) : null}
+                      </p>
+                      <p className="truncate text-xs text-muted" dir="ltr">
+                        {email ?? "—"}
+                      </p>
+                    </div>
+                  </div>
+                </td>,
+                <td key="role" className="px-4 py-3">
+                  <form
+                    action={updateUserRoleAction}
+                    className="flex items-center gap-1.5"
+                  >
+                    <input type="hidden" name="userId" value={profile.id} />
+                    <select
+                      name="role"
+                      defaultValue={role}
+                      disabled={isSelf}
+                      aria-label={`نقش ${profile.full_name || "کاربر"}`}
+                      className="rounded-md border border-border-strong bg-surface px-2 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none disabled:bg-background disabled:text-muted"
+                    >
+                      {ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {ROLE_LABELS[r]}
+                        </option>
+                      ))}
+                    </select>
+                    <SubmitButton
+                      type="submit"
+                      disabled={isSelf}
+                      pendingText="در حال ذخیره…"
+                      title={
+                        isSelf
+                          ? "نقش حساب خودتان را نمی‌توانید تغییر دهید"
+                          : "ذخیره نقش"
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1.5 text-xs text-muted hover:border-border-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <UserCog aria-hidden className="h-3.5 w-3.5" />
+                      ثبت
+                    </SubmitButton>
+                  </form>
+                </td>,
+                <td key="status" className="px-4 py-3">
+                  {isActive ? (
+                    <Badge tone="success">فعال</Badge>
+                  ) : (
+                    <Badge tone="neutral">غیرفعال</Badge>
+                  )}
+                </td>,
+                <td key="created" className="whitespace-nowrap px-4 py-3 text-xs text-muted">
+                  {formatJalali(profile.created_at, { style: "short" })}
+                </td>,
+                <td key="active" className="px-4 py-3">
+                  <form action={toggleUserActiveAction}>
+                    <input type="hidden" name="userId" value={profile.id} />
+                    <SubmitButton
+                      type="submit"
+                      disabled={isSelf || (isLastActiveAdmin && isActive)}
+                      pendingText="در حال تغییر…"
+                      title={
+                        isSelf
+                          ? "نمی‌توانید حساب خودتان را غیرفعال کنید"
+                          : isLastActiveAdmin && isActive
+                            ? "حداقل یک مدیر فعال باید باقی بماند"
+                            : undefined
+                      }
+                      className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1.5 text-xs text-muted hover:border-border-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+                    >
                       {isActive ? (
-                        <Badge tone="success">فعال</Badge>
+                        <>
+                          <UserX aria-hidden className="h-3.5 w-3.5" />
+                          غیرفعال‌سازی
+                        </>
                       ) : (
-                        <Badge tone="neutral">غیرفعال</Badge>
+                        <>
+                          <UserCheck aria-hidden className="h-3.5 w-3.5" />
+                          فعال‌سازی
+                        </>
                       )}
-                    </td>
-
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-muted">
-                      {formatJalali(profile.created_at, { style: "short" })}
-                    </td>
-
-                    <td className="px-4 py-3">
-                      <form action={toggleUserActiveAction}>
-                        <input type="hidden" name="userId" value={profile.id} />
-                        <SubmitButton
-                          type="submit"
-                          disabled={isSelf || (isLastActiveAdmin && isActive)}
-                          pendingText="در حال تغییر…"
-                          title={
-                            isSelf
-                              ? "نمی‌توانید حساب خودتان را غیرفعال کنید"
-                              : isLastActiveAdmin && isActive
-                                ? "حداقل یک مدیر فعال باید باقی بماند"
-                                : undefined
-                          }
-                          className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1.5 text-xs text-muted hover:border-border-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {isActive ? (
-                            <>
-                              <UserX aria-hidden className="h-3.5 w-3.5" />
-                              غیرفعال‌سازی
-                            </>
-                          ) : (
-                            <>
-                              <UserCheck aria-hidden className="h-3.5 w-3.5" />
-                              فعال‌سازی
-                            </>
-                          )}
-                        </SubmitButton>
-                      </form>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                    </SubmitButton>
+                  </form>
+                </td>,
+              ],
+            };
+          })}
+        />
       </Card>
 
       <p className="flex items-start gap-1.5 text-xs text-muted">

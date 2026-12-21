@@ -4,6 +4,7 @@ import { ArrowLeft, Layers, Loader2, Pencil, Plus, RefreshCcw, Tag } from "lucid
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatJalali } from "@/lib/date/jalali";
@@ -187,77 +188,79 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
       <Card>
         <CardHeader title={`فهرست محصولات (${formatNumber(products.length)})`} description="قیمت، بهای تمام‌شده، حاشیه سود و ویرایش محصول" actions={<Layers className="h-4 w-4 text-muted" />} />
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-border bg-background text-xs text-muted">
-                <th className="px-3 py-2.5 text-start font-medium">محصول</th>
-                <th className="px-3 py-2.5 text-start font-medium">قیمت فروش</th>
-                <th className="px-3 py-2.5 text-start font-medium">بهای تمام‌شده</th>
-                <th className="px-3 py-2.5 text-start font-medium">حاشیه سود</th>
-                <th className="px-3 py-2.5 text-start font-medium">وضعیت</th>
-                <th className="px-3 py-2.5 text-start font-medium">ویرایش</th>
-              </tr>
-            </thead>
-            <tbody>
-              {products.length === 0 ? (
-                <tr><td colSpan={6} className="px-4 py-6 text-center text-sm text-muted">هنوز محصولی ثبت نشده است.</td></tr>
-              ) : null}
-              {products.map((p) => {
-                const margin = p.margin_cache;
-                const low = margin !== null && margin < 30;
-                return (
-                  <tr key={p.id} className="border-b border-border align-top last:border-0">
-                    <td className="px-3 py-3">
-                      <p className="font-medium text-foreground">{p.name}</p>
-                      <p className="mt-0.5 text-xs text-muted">
-                        {catName.get(p.category_id ?? "") ?? "بدون دسته"}
-                        {p.size_label ? ` · ${p.size_label}` : ""}
-                        {p.is_seasonal ? " · فصلی" : ""}
-                      </p>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3">{formatToman(p.price)}</td>
-                    <td className="whitespace-nowrap px-3 py-3 text-muted">
-                      {p.cost_cache === null ? (
-                        <span className="text-warning" title="رسپی معتبر یا قیمت خرید مواد کامل نیست">نامشخص</span>
-                      ) : (
-                        `${formatNumber(p.cost_cache)} تومان`
-                      )}
-                    </td>
-                    <td className="px-3 py-3">
-                      {margin === null ? <span className="text-muted">—</span> : (
-                        <Badge tone={low ? "warning" : "success"}>{formatNumber(margin, { fractionDigits: 1 })}٪</Badge>
-                      )}
-                      {low ? <p className="mt-1 text-[11px] text-warning">کم‌حاشیه</p> : null}
-                    </td>
-                    <td className="px-3 py-3">{p.is_active ? <Badge tone="success">فعال</Badge> : <Badge tone="neutral">غیرفعال</Badge>}</td>
-                    <td className="px-3 py-3">
-                      <details>
-                        <summary className="inline-flex cursor-pointer items-center gap-1 text-xs text-primary"><Pencil className="h-3.5 w-3.5" /> ویرایش</summary>
-                        <form action={updateProductAction} className="mt-2 w-64 space-y-2 rounded-lg border border-border bg-background p-3">
-                          <input type="hidden" name="id" value={p.id} />
-                          <input name="name" defaultValue={p.name} required className={inputCls} aria-label="نام" />
-                          <select name="categoryId" defaultValue={p.category_id ?? ""} className={inputCls} aria-label="دسته">
-                            <option value="">بدون دسته</option>
-                            {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                          </select>
-                          <input name="price" defaultValue={p.price} dir="ltr" className={inputCls} aria-label="قیمت" />
-                          <input name="sizeLabel" defaultValue={p.size_label ?? ""} placeholder="اندازه" className={inputCls} aria-label="اندازه" />
-                          <input name="description" defaultValue={p.description ?? ""} placeholder="توضیحات" className={inputCls} aria-label="توضیحات" />
-                          <div className="flex gap-3 text-xs">
-                            <label className="flex items-center gap-1"><input type="checkbox" name="isActive" defaultChecked={p.is_active} className="accent-[var(--color-primary)]" /> فعال</label>
-                            <label className="flex items-center gap-1"><input type="checkbox" name="isSeasonal" defaultChecked={p.is_seasonal} className="accent-[var(--color-primary)]" /> فصلی</label>
-                          </div>
-                          <SubmitButton pendingText="در حال ذخیره…" className={btnPrimary}>ذخیره</SubmitButton>
-                        </form>
-                      </details>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <SortableTable
+          tableClassName="w-full min-w-[760px] border-collapse text-sm"
+          rowClassName="border-b border-border align-top last:border-0"
+          emptyMessage="هنوز محصولی ثبت نشده است."
+          columns={[
+            { key: "name", label: "محصول" },
+            { key: "price", label: "قیمت فروش" },
+            { key: "cost", label: "بهای تمام‌شده" },
+            { key: "margin", label: "حاشیه سود" },
+            { key: "status", label: "وضعیت" },
+            { key: "actions", label: "ویرایش", noSort: true },
+          ]}
+          rows={products.map((p) => {
+            const margin = p.margin_cache;
+            const low = margin !== null && margin < 30;
+            return {
+              key: p.id,
+              sort: {
+                name: p.name,
+                price: Number(p.price),
+                cost: p.cost_cache === null ? null : Number(p.cost_cache),
+                margin: margin === null ? null : Number(margin),
+                status: p.is_active ? 0 : 1,
+              },
+              cells: [
+                <td key="name" className="px-3 py-3">
+                  <p className="font-medium text-foreground">{p.name}</p>
+                  <p className="mt-0.5 text-xs text-muted">
+                    {catName.get(p.category_id ?? "") ?? "بدون دسته"}
+                    {p.size_label ? ` · ${p.size_label}` : ""}
+                    {p.is_seasonal ? " · فصلی" : ""}
+                  </p>
+                </td>,
+                <td key="price" className="whitespace-nowrap px-3 py-3">{formatToman(p.price)}</td>,
+                <td key="cost" className="whitespace-nowrap px-3 py-3 text-muted">
+                  {p.cost_cache === null ? (
+                    <span className="text-warning" title="رسپی معتبر یا قیمت خرید مواد کامل نیست">نامشخص</span>
+                  ) : (
+                    `${formatNumber(p.cost_cache)} تومان`
+                  )}
+                </td>,
+                <td key="margin" className="px-3 py-3">
+                  {margin === null ? <span className="text-muted">—</span> : (
+                    <Badge tone={low ? "warning" : "success"}>{formatNumber(margin, { fractionDigits: 1 })}٪</Badge>
+                  )}
+                  {low ? <p className="mt-1 text-[11px] text-warning">کم‌حاشیه</p> : null}
+                </td>,
+                <td key="status" className="px-3 py-3">{p.is_active ? <Badge tone="success">فعال</Badge> : <Badge tone="neutral">غیرفعال</Badge>}</td>,
+                <td key="actions" className="px-3 py-3">
+                  <details>
+                    <summary className="inline-flex cursor-pointer items-center gap-1 text-xs text-primary"><Pencil className="h-3.5 w-3.5" /> ویرایش</summary>
+                    <form action={updateProductAction} className="mt-2 w-64 space-y-2 rounded-lg border border-border bg-background p-3">
+                      <input type="hidden" name="id" value={p.id} />
+                      <input name="name" defaultValue={p.name} required className={inputCls} aria-label="نام" />
+                      <select name="categoryId" defaultValue={p.category_id ?? ""} className={inputCls} aria-label="دسته">
+                        <option value="">بدون دسته</option>
+                        {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                      </select>
+                      <input name="price" defaultValue={p.price} dir="ltr" className={inputCls} aria-label="قیمت" />
+                      <input name="sizeLabel" defaultValue={p.size_label ?? ""} placeholder="اندازه" className={inputCls} aria-label="اندازه" />
+                      <input name="description" defaultValue={p.description ?? ""} placeholder="توضیحات" className={inputCls} aria-label="توضیحات" />
+                      <div className="flex gap-3 text-xs">
+                        <label className="flex items-center gap-1"><input type="checkbox" name="isActive" defaultChecked={p.is_active} className="accent-[var(--color-primary)]" /> فعال</label>
+                        <label className="flex items-center gap-1"><input type="checkbox" name="isSeasonal" defaultChecked={p.is_seasonal} className="accent-[var(--color-primary)]" /> فصلی</label>
+                      </div>
+                      <SubmitButton pendingText="در حال ذخیره…" className={btnPrimary}>ذخیره</SubmitButton>
+                    </form>
+                  </details>
+                </td>,
+              ],
+            };
+          })}
+        />
       </Card>
     </div>
   );
