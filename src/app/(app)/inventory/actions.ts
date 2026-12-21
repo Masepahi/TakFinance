@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { logAudit } from "@/lib/auth/audit";
 import { getCurrentUser } from "@/lib/auth/session";
-import { jalaliInputToGregorianKey } from "@/lib/date/jalali-form";
 import { tehranTodayKey } from "@/lib/date/range";
 import { formText, isUuid, parseNumberInput } from "@/lib/format/parse";
 import { getServerClient } from "@/lib/supabase/server";
@@ -43,9 +42,13 @@ export async function adjustInventoryAction(formData: FormData): Promise<void> {
   if (direction !== "increase" && direction !== "decrease") fail("نوع اصلاح را انتخاب کنید.");
   if (!Number.isFinite(amount) || amount <= 0) fail("مقدار اصلاح باید عددی بزرگ‌تر از صفر باشد.");
   if (reason.length < 2) fail("دلیل اصلاح موجودی الزامی است.");
-  const adjustedDate = dateRaw ? jalaliInputToGregorianKey(dateRaw) : null;
-  if (dateRaw && !adjustedDate) fail("تاریخ اصلاح شمسی معتبر نیست.");
-  const dateKey = adjustedDate ?? tehranTodayKey();
+  // قرارداد استاندارد JalaliDateInput: فیلد پنهان همیشه «کلید میلادی yyyy-mm-dd»
+  // می‌فرستد (تبدیل شمسی→میلادی فقط یک‌بار در کلاینت انجام شده)؛ اینجا فقط
+  // اعتبارسنجی می‌شود — تبدیل دوباره باعث خطای «تاریخ شمسی معتبر نیست» می‌شد.
+  const dateKey = /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) ? dateRaw : tehranTodayKey();
+  if (dateRaw && !/^\d{4}-\d{2}-\d{2}$/.test(dateRaw)) {
+    fail("تاریخ اصلاح معتبر نیست؛ تاریخ را مانند ۱۴۰۵/۱۰/۰۱ (شمسی) وارد کنید.");
+  }
 
   const supabase = await getServerClient();
 

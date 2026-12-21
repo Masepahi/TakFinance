@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { AccessDenied } from "@/components/ui/access-denied";
 import { UnconfiguredNotice } from "@/components/ui/unconfigured-notice";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { isRole, canManageUsers, ROLES, ROLE_LABELS, type Role } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { formatJalali } from "@/lib/date/jalali";
@@ -264,9 +265,10 @@ export async function UsersContent({
                             </option>
                           ))}
                         </select>
-                        <button
+                        <SubmitButton
                           type="submit"
                           disabled={isSelf}
+                          pendingText="در حال ذخیره…"
                           title={
                             isSelf
                               ? "نقش حساب خودتان را نمی‌توانید تغییر دهید"
@@ -276,7 +278,7 @@ export async function UsersContent({
                         >
                           <UserCog aria-hidden className="h-3.5 w-3.5" />
                           ثبت
-                        </button>
+                        </SubmitButton>
                       </form>
                     </td>
 
@@ -295,9 +297,10 @@ export async function UsersContent({
                     <td className="px-4 py-3">
                       <form action={toggleUserActiveAction}>
                         <input type="hidden" name="userId" value={profile.id} />
-                        <button
+                        <SubmitButton
                           type="submit"
                           disabled={isSelf || (isLastActiveAdmin && isActive)}
+                          pendingText="در حال تغییر…"
                           title={
                             isSelf
                               ? "نمی‌توانید حساب خودتان را غیرفعال کنید"
@@ -318,7 +321,7 @@ export async function UsersContent({
                               فعال‌سازی
                             </>
                           )}
-                        </button>
+                        </SubmitButton>
                       </form>
                     </td>
                   </tr>

@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, Minus, Plus, Search, ShoppingCart, Trash2, Whea
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { parseNumberInput } from "@/lib/format/parse";
+import { SubmitButton } from "@/components/ui/submit-button";
 import {
   addIngredientToCart,
   changeCartLineQuantity,
@@ -363,15 +364,16 @@ export function PurchaseForm({
         </p>
       ) : null}
 
-      <button
+      <SubmitButton
         type="button"
         onClick={handleSubmit}
         disabled={payload.length === 0}
-        className="sticky bottom-0 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3.5 text-sm font-bold text-primary-fg shadow-lg ring-2 ring-primary/25 transition-all hover:bg-primary-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:ring-0"
+        pendingText="در حال ثبت…"
+        className="sticky bottom-0 w-full rounded-xl bg-primary px-4 py-3.5 text-sm font-bold text-primary-fg shadow-lg ring-2 ring-primary/25 hover:bg-primary-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:ring-0"
       >
         <ShoppingCart className="h-4 w-4" />
         {payload.length === 0 ? "اقلام خرید را انتخاب کنید" : `ثبت خرید و افزایش موجودی — ${formatToman(finalTotal)}`}
-      </button>
+      </SubmitButton>
     </div>
   );
 

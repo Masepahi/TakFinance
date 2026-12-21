@@ -4,6 +4,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { ConfirmActionForm } from "@/components/ui/confirm-submit";
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
 import { PageHeader } from "@/components/ui/page-header";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { requireStaffOrAdminPage } from "@/lib/auth/guards";
 import { tehranTodayKey } from "@/lib/date/range";
 import { formatJalali } from "@/lib/date/jalali";
@@ -137,7 +138,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                     <input type="hidden" name="itemId" value={it.id} />
                     <label className="text-[11px]"><span className="mb-1 block">مقدار برگشتی ({UNIT[it.unit] ?? it.unit})</span><input name="quantity" dir="ltr" inputMode="decimal" defaultValue={remaining} className={inputCls} /></label>
                     <label className="min-w-[160px] flex-1 text-[11px]"><span className="mb-1 block">دلیل برگشت</span><input name="reason" required placeholder="مثلاً مرجوعی به تأمین‌کننده" className={inputCls} /></label>
-                    <button className="rounded-lg border border-danger/30 bg-surface px-3 py-2 text-[11px] text-danger">ثبت برگشت</button>
+                    <SubmitButton pendingText="در حال ثبت…" className="rounded-lg border border-danger/30 bg-surface px-3 py-2 text-[11px] text-danger">ثبت برگشت</SubmitButton>
                   </form>
                 </details>
               );
@@ -195,7 +196,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                                   </select>
                                 </label>
                               </div>
-                              <button className={btnTiny}>ذخیره مشخصات</button>
+                              <SubmitButton pendingText="در حال ذخیره…" className={btnTiny}>ذخیره مشخصات</SubmitButton>
                             </form>
                           </details>
                           <ConfirmActionForm

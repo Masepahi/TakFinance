@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { ConfirmActionForm } from "@/components/ui/confirm-submit";
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatJalali } from "@/lib/date/jalali";
@@ -258,7 +259,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                             <label className="block text-[11px]"><span className="mb-1 block">توضیح</span>
                               <input name="description" defaultValue={e.description ?? ""} maxLength={200} className={inputCls} />
                             </label>
-                            <button className={btnTiny}>ذخیره تغییرات</button>
+                            <SubmitButton pendingText="در حال ذخیره…" className={btnTiny}>ذخیره تغییرات</SubmitButton>
                           </form>
                         </details>
                         <ConfirmActionForm

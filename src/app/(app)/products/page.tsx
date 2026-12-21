@@ -4,6 +4,7 @@ import { ArrowLeft, Layers, Loader2, Pencil, Plus, RefreshCcw, Tag } from "lucid
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatJalali } from "@/lib/date/jalali";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
@@ -116,7 +117,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                 </div>
               </div>
               <Field label="توضیحات (اختیاری)"><input name="description" maxLength={300} className={inputCls} /></Field>
-              <button type="submit" className={btnPrimary}><Plus className="h-4 w-4" /> افزودن محصول</button>
+              <SubmitButton pendingText="در حال افزودن…" type="submit" className={btnPrimary}><Plus className="h-4 w-4" /> افزودن محصول</SubmitButton>
             </form>
           </CardBody>
         </Card>
@@ -147,7 +148,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
             <div className="flex justify-between"><span className="text-muted">محصولات فعال</span><span className="font-semibold">{formatNumber(products.filter((p) => p.is_active).length)} از {formatNumber(products.length)}</span></div>
             <div className="flex justify-between"><span className="text-muted">محصولات کم‌حاشیه (زیر ۳۰٪)</span><span className={lowMarginCount > 0 ? "font-semibold text-danger" : "font-semibold"}>{formatNumber(lowMarginCount)}</span></div>
             <form action={recalcCostsAction}>
-              <button className={btnSecondary}><RefreshCcw className="h-4 w-4" /> بازمحاسبه بهای تمام‌شده</button>
+              <SubmitButton pendingText="در حال بازمحاسبه…" className={btnSecondary}><RefreshCcw className="h-4 w-4" /> بازمحاسبه بهای تمام‌شده</SubmitButton>
             </form>
             <div>
               <h3 className="mb-1.5 text-xs font-semibold text-muted">آخرین تغییرات قیمت فروش</h3>
@@ -247,7 +248,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                             <label className="flex items-center gap-1"><input type="checkbox" name="isActive" defaultChecked={p.is_active} className="accent-[var(--color-primary)]" /> فعال</label>
                             <label className="flex items-center gap-1"><input type="checkbox" name="isSeasonal" defaultChecked={p.is_seasonal} className="accent-[var(--color-primary)]" /> فصلی</label>
                           </div>
-                          <button className={btnPrimary}>ذخیره</button>
+                          <SubmitButton pendingText="در حال ذخیره…" className={btnPrimary}>ذخیره</SubmitButton>
                         </form>
                       </details>
                     </td>

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
+import { SubmitButton } from "@/components/ui/submit-button";
 import {
   EXPENSE_CATEGORIES,
   EXPENSE_KIND_LABELS,
@@ -11,7 +12,6 @@ import {
 import { createExpenseAction } from "./actions";
 
 const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
-const btnPrimary = "inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover";
 
 /**
  * فرم ثبت هزینه: ابتدا «نوع» (ثابت/متغیر) سپس «دسته‌بندی» مربوط به آن انتخاب
@@ -71,9 +71,9 @@ export function ExpenseForm({ today }: { today: string }) {
         هزینه ماهانه تکرارشونده است
       </label>
 
-      <button className={btnPrimary}>
+      <SubmitButton pendingText="در حال ثبت…" className="w-full rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover">
         <Plus className="h-4 w-4" /> ثبت هزینه
-      </button>
+      </SubmitButton>
     </form>
   );
 }

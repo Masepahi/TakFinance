@@ -4,6 +4,7 @@ import { Loader2 } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { requireStaffOrAdminPage } from "@/lib/auth/guards";
 import { formatJalali, formatTehranTime } from "@/lib/date/jalali";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
@@ -168,14 +169,14 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                         <label className="text-[11px]"><span className="mb-1 block">مبلغ (مانده: {formatNumber(remaining)})</span>
                           <input name="amount" dir="ltr" inputMode="decimal" defaultValue={remaining} className={inputCls} />
                         </label>
-                        <button className="rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover">ثبت پرداخت</button>
+                        <SubmitButton pendingText="در حال ثبت…" className="rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover">ثبت پرداخت</SubmitButton>
                       </form>
                       {isAdmin ? (
                         <form action={updateDiscountAction} className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-surface p-2">
                           <input type="hidden" name="orderId" value={o.id} />
                           <label className="text-[11px]"><span className="mb-1 block">تخفیف جدید</span><input name="discountAmount" dir="ltr" inputMode="decimal" defaultValue={o.discount_amount} className={inputCls} /></label>
                           <label className="text-[11px]"><span className="mb-1 block">دلیل</span><input name="discountReason" className={inputCls} /></label>
-                          <button className="rounded-lg border border-border bg-surface px-3 py-2 text-xs">ذخیره تخفیف</button>
+                          <SubmitButton pendingText="در حال ذخیره…" className="rounded-lg border border-border bg-surface px-3 py-2 text-xs">ذخیره تخفیف</SubmitButton>
                         </form>
                       ) : null}
                     </div>
@@ -184,7 +185,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                     <form action={cancelOrderAction} className="flex flex-wrap items-end gap-2 rounded-lg border border-danger/20 bg-danger-soft/40 p-2">
                       <input type="hidden" name="orderId" value={o.id} />
                       <label className="min-w-[180px] flex-1 text-[11px]"><span className="mb-1 block">دلیل لغو (برگشت خودکار موجودی)</span><input name="reason" required className={inputCls} /></label>
-                      <button className="rounded-lg border border-danger/30 bg-surface px-3 py-2 text-xs text-danger">لغو سفارش</button>
+                      <SubmitButton pendingText="در حال لغو…" className="rounded-lg border border-danger/30 bg-surface px-3 py-2 text-xs text-danger">لغو سفارش</SubmitButton>
                     </form>
                   ) : null}
                 </div>

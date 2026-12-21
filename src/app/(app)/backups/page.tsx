@@ -4,6 +4,7 @@ import { CheckCircle2, Database, Download, FileJson, Loader2, ShieldCheck, Trash
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatBytes } from "@/lib/data/csv";
 import { formatJalaliDateTime } from "@/lib/date/jalali";
@@ -63,7 +64,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           <CardHeader title="ساخت پشتیبان جدید" description="نسخه‌ای کامل از تمام اطلاعات کافه ساخته و به‌صورت امن نگهداری می‌شود." actions={<Database className="h-4 w-4 text-muted" />} />
           <CardBody className="space-y-3">
             <form action={createBackupAction}>
-              <button className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-fg hover:bg-primary-hover"><FileJson className="h-4 w-4" /> ساخت پشتیبان کامل</button>
+              <SubmitButton pendingText="در حال ساخت…" className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-fg hover:bg-primary-hover"><FileJson className="h-4 w-4" /> ساخت پشتیبان کامل</SubmitButton>
             </form>
             <p className="text-xs leading-5 text-muted">حتماً نسخه‌ای از پشتیبان را روی رایانه خود دانلود و نگهداری کنید تا در صورت بروز مشکل، اطلاعات در دسترس باشد.</p>
           </CardBody>
@@ -110,11 +111,11 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                         <Link href={`/backups/${b.id}`} className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-muted hover:text-foreground"><CheckCircle2 className="h-3.5 w-3.5" /> مشاهده بایگانی</Link>
                         <form action={verifyBackupAction}>
                           <input type="hidden" name="id" value={b.id} />
-                          <button className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-muted hover:text-foreground"><ShieldCheck className="h-3.5 w-3.5" /> اعتبارسنجی</button>
+                          <SubmitButton pendingText="در حال بررسی…" className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-muted hover:text-foreground"><ShieldCheck className="h-3.5 w-3.5" /> اعتبارسنجی</SubmitButton>
                         </form>
                         <form action={deleteBackupAction}>
                           <input type="hidden" name="id" value={b.id} />
-                          <button className="inline-flex items-center gap-1 rounded-md border border-danger/30 bg-surface px-2 py-1 text-danger" title="حذف با تأیید؛ آخرین پشتیبان سالم حذف نمی‌شود"><Trash2 className="h-3.5 w-3.5" /> حذف</button>
+                          <SubmitButton pendingText="در حال حذف…" className="inline-flex items-center gap-1 rounded-md border border-danger/30 bg-surface px-2 py-1 text-danger" title="حذف با تأیید؛ آخرین پشتیبان سالم حذف نمی‌شود"><Trash2 className="h-3.5 w-3.5" /> حذف</SubmitButton>
                         </form>
                       </div>
                       {b.row_counts ? <p className="mt-1.5 text-[11px] text-muted">جدول‌های کلیدی: سفارش {formatNumber(b.row_counts.orders ?? 0)} · اقلام {formatNumber(b.row_counts.order_items ?? 0)} · محصولات {formatNumber(b.row_counts.products ?? 0)} · مواد {formatNumber(b.row_counts.ingredients ?? 0)}</p> : null}

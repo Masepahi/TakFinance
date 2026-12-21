@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { AccessDenied } from "@/components/ui/access-denied";
 import { UnconfiguredNotice } from "@/components/ui/unconfigured-notice";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { canManageSettings } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -178,8 +179,9 @@ export async function SettingsContent({
 
                 <form action={togglePaymentMethodAction}>
                   <input type="hidden" name="methodId" value={method.id} />
-                  <button
+                  <SubmitButton
                     type="submit"
+                    pendingText="در حال تغییر…"
                     className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-muted hover:border-border-strong hover:text-foreground"
                   >
                     {method.is_active ? (
@@ -193,7 +195,7 @@ export async function SettingsContent({
                         فعال‌سازی
                       </>
                     )}
-                  </button>
+                  </SubmitButton>
                 </form>
               </li>
             ))}

@@ -4,6 +4,7 @@ import { BookOpen, Loader2, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { getAdminClient } from "@/lib/supabase/admin";
@@ -118,7 +119,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                       <span className="mb-1 block font-medium text-foreground">یادداشت</span>
                       <input name="notes" defaultValue={recipe?.notes ?? ""} className={inputCls} />
                     </label>
-                    <button className={btnPrimary}>ذخیره دستور</button>
+                    <SubmitButton pendingText="در حال ذخیره…" className={btnPrimary}>ذخیره دستور</SubmitButton>
                   </form>
 
                   <div>
@@ -139,7 +140,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                                     <form action={removeRecipeItemAction}>
                                       <input type="hidden" name="id" value={it.id} />
                                       <input type="hidden" name="productId" value={selected.id} />
-                                      <button className={btnTiny}><Trash2 className="h-3.5 w-3.5" /> حذف</button>
+                                      <SubmitButton pendingText="در حال حذف…" className={btnTiny}><Trash2 className="h-3.5 w-3.5" /> حذف</SubmitButton>
                                     </form>
                                   </td>
                                 </tr>
@@ -169,7 +170,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                         <span className="mb-1 block font-medium text-foreground">مقدار (به واحد پایه)</span>
                         <input name="quantity" required dir="ltr" inputMode="decimal" className={`${inputCls} w-32`} />
                       </label>
-                      <button className={btnPrimary}><Plus className="h-4 w-4" /> افزودن</button>
+                      <SubmitButton pendingText="در حال افزودن…" className={btnPrimary}><Plus className="h-4 w-4" /> افزودن</SubmitButton>
                     </form>
                   )}
                   <p className="text-xs text-muted">جمع مواد برای کل دستور: {formatToman(combinedCost)} · مقدار خروجی: {formatNumber(yieldQty)} · بهای محاسبه‌شده هر واحد: {hasUnpricedIngredient ? "نامشخص (برای برخی مواد قیمت خرید ثبت نشده است)" : formatToman(computedCost)}</p>

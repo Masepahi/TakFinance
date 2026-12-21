@@ -1,11 +1,12 @@
 "use client";
 
 import { useRef, type ReactNode } from "react";
+import { SubmitButton } from "./submit-button";
 
 /**
  * فرم Server Action با دکمه «تأیید نهایی» (برای حذف رکوردها).
  * از `window.confirm` مرورگر استفاده می‌کند و سپس فرم را با requestSubmit
- * می‌فرستد — بدون کتابخانه اضافه و بدون تأخیر در رندر سرور.
+ * می‌فرستد؛ دکمه تا پایان اجرای اکشن Loading و غیرفعال می‌ماند.
  */
 export function ConfirmActionForm({
   action,
@@ -29,8 +30,9 @@ export function ConfirmActionForm({
       {Object.entries(fields).map(([key, value]) => (
         <input key={key} type="hidden" name={key} value={value} />
       ))}
-      <button
+      <SubmitButton
         type="button"
+        pendingText="در حال حذف…"
         className={buttonClassName}
         onClick={() => {
           if (window.confirm(confirmMessage)) {
@@ -39,7 +41,7 @@ export function ConfirmActionForm({
         }}
       >
         {children}
-      </button>
+      </SubmitButton>
     </form>
   );
 }

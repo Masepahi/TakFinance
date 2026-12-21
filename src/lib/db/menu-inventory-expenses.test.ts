@@ -128,7 +128,10 @@ describe("کدهای وابسته — قرارداد رفتاری", () => {
     const page = read("src/app/(app)/inventory/page.tsx");
     const adjust = read("src/app/(app)/inventory/adjust-form.tsx");
     expect(actions).toContain("adjust_inventory_dated");
-    expect(actions).toContain("jalaliInputToGregorianKey");
+    // قرارداد استاندارد: فیلد پنهان JalaliDateInput کلید میلادی ISO می‌فرستد و
+    // سرور فقط اعتبارسنجی می‌کند (تبدیل دوباره ممنوع — علت باگ «تاریخ شمسی معتبر نیست»)
+    expect(actions).toContain("/^\\d{4}-\\d{2}-\\d{2}$/");
+    expect(actions).not.toContain("jalaliInputToGregorianKey");
     expect(actions).toContain("currentQty + delta < 0");
     expect(adjust).toContain("مقدار نهایی پس از اصلاح");
     expect(adjust).toContain("JalaliDateInput");

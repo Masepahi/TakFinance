@@ -3,12 +3,12 @@
 import { useMemo, useState } from "react";
 import { ArrowDownUp } from "lucide-react";
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { formatNumber } from "@/lib/format/numbers";
 import { parseNumberInput } from "@/lib/format/parse";
 import { adjustInventoryAction } from "./actions";
 
 const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
-const btnPrimary = "inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover";
 
 export interface AdjustIngredient {
   id: string;
@@ -137,12 +137,13 @@ export function AdjustForm({
         />
       </label>
 
-      <button
+      <SubmitButton
+        pendingText="در حال ثبت…"
         disabled={!valid}
-        className={`${btnPrimary} w-full disabled:opacity-50`}
+        className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
       >
         <ArrowDownUp className="h-4 w-4" /> ثبت اصلاح موجودی
-      </button>
+      </SubmitButton>
     </form>
   );
 }

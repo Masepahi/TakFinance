@@ -4,6 +4,7 @@ import { Loader2, Plus, Tag, Tags } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatNumber } from "@/lib/format/numbers";
 import { getAdminClient } from "@/lib/supabase/admin";
@@ -78,7 +79,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
               <label className="block text-xs"><span className="mb-1 block font-medium">ترتیب نمایش</span>
                 <input name="sortOrder" dir="ltr" inputMode="numeric" placeholder="مثلاً 10" className={inputCls} />
               </label>
-              <button className={btnPrimary}><Plus className="h-4 w-4" /> افزودن دسته</button>
+              <SubmitButton pendingText="در حال افزودن…" className={btnPrimary}><Plus className="h-4 w-4" /> افزودن دسته</SubmitButton>
             </form>
             <p className="mt-2 text-[11px] text-muted">حذفی وجود ندارد تا داده تاریخی محصولات حفظ شود؛ دسته را می‌توانید غیرفعال کنید.</p>
           </CardBody>
@@ -100,7 +101,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                     <div className="flex items-center gap-2">
                       <form action={toggleCategoryAction}>
                         <input type="hidden" name="id" value={c.id} />
-                        <button className={btnTiny}>{c.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}</button>
+                        <SubmitButton pendingText="در حال تغییر…" className={btnTiny}>{c.is_active ? "غیرفعال‌سازی" : "فعال‌سازی"}</SubmitButton>
                       </form>
                       <Link href={`/products?category=${c.id}`} className={btnTiny}>محصولات این دسته</Link>
                     </div>
@@ -112,7 +113,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                       <label className="text-[11px]"><span className="mb-1 block">نام</span><input name="name" defaultValue={c.name} required className={`${inputCls} w-44`} /></label>
                       <label className="text-[11px]"><span className="mb-1 block">توضیح</span><input name="description" defaultValue={c.description ?? ""} className={`${inputCls} w-56`} /></label>
                       <label className="text-[11px]"><span className="mb-1 block">ترتیب</span><input name="sortOrder" defaultValue={c.sort_order} dir="ltr" inputMode="numeric" className={`${inputCls} w-20`} /></label>
-                      <button className={btnTiny}>ذخیره</button>
+                      <SubmitButton pendingText="در حال ذخیره…" className={btnTiny}>ذخیره</SubmitButton>
                     </form>
                   </details>
                 </li>

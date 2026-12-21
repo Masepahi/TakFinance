@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { formatToman } from "@/lib/format/numbers";
 import { recordWasteAction } from "./actions";
 
 const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
-const btnPrimary = "inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover";
 
 const CATS: Array<{ code: string; label: string }> = [
   { code: "spoiled", label: "فاسد" },
@@ -119,9 +119,9 @@ export function WasteForm({
         />
       </label>
 
-      <button className={`${btnPrimary} w-full py-2.5`}>
+      <SubmitButton pendingText="در حال ثبت…" className="w-full rounded-lg bg-primary px-4 py-2.5 text-xs font-medium text-primary-fg hover:bg-primary-hover">
         <Trash2 className="h-4 w-4" /> ثبت ضایعات
-      </button>
+      </SubmitButton>
       {targetType === "product" ? (
         <p className="text-[11px] leading-5 text-muted">
           ضایعات محصول فروشی فقط در گزارش هزینه/پرت لحاظ می‌شود و موجودی انبار را تغییر نمی‌دهد (محصولات موجودی فیزیکی ندارند).
