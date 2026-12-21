@@ -63,6 +63,24 @@ describe("جست‌وجوی زنده — بدون Enter و بدون Reload", () 
     expect(inventoryList).toContain("r.category === category");
     expect(ingredientsList).toContain("r.category === category");
   });
+
+  it("جست‌وجو در فرم اصلاح موجودی انبار زنده است (جایگزین کشویی بلند)", () => {
+    const adjust = read("src/app/(app)/inventory/adjust-form.tsx");
+    // جست‌وجوی زنده با Debounce مشترک
+    expect(adjust).toContain("DebouncedSearchInput");
+    expect(adjust).toContain("setSearchQuery");
+    expect(adjust).toContain("i.name.includes(query)");
+    // انتخاب با کلیک روی فهرست (نه select بلند) و فیلد پنهان برای سرور
+    expect(adjust).not.toMatch(/<select[^>]*name="ingredientId"/);
+    expect(adjust).toContain('type="hidden" name="ingredientId"');
+    expect(adjust).toContain("setIngredientId(i.id)");
+    expect(adjust).toContain("aria-pressed");
+    // پیام نتیجه خالی + نمایش موجودی هر ردیف + محدودیت ارتفاع اسکرول
+    expect(adjust).toContain("پیدا نشد");
+    expect(adjust).toContain("max-h-[190px]");
+    expect(adjust).toContain("ماده انتخابی");
+    expect(adjust).toContain("موجودی فعلی");
+  });
 });
 
 describe("تاریخ شمسی — یک قرارداد واحد در کل پروژه", () => {
