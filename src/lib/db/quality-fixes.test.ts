@@ -81,6 +81,20 @@ describe("جست‌وجوی زنده — بدون Enter و بدون Reload", () 
     expect(adjust).toContain("ماده انتخابی");
     expect(adjust).toContain("موجودی فعلی");
   });
+
+  it("لیست محصولات در صفحه رسپی جست‌وجوی زنده دارد", () => {
+    const productList = read("src/app/(app)/recipes/product-list.tsx");
+    const recipesPage = read("src/app/(app)/recipes/page.tsx");
+    expect(productList).toContain("DebouncedSearchInput");
+    expect(productList).toContain("p.name.includes(q)");
+    expect(productList).toContain("پیدا نشد");
+    expect(productList).toContain('setText("")');
+    expect(productList).not.toContain('method="get"');
+    expect(productList).not.toContain("useRouter");
+    // صفحه سروری لیست را به کامپوننت کلاینت می‌سپارد
+    expect(recipesPage).toContain("<RecipeProductList");
+    expect(recipesPage).toContain("hasRecipe:");
+  });
 });
 
 describe("تاریخ شمسی — یک قرارداد واحد در کل پروژه", () => {

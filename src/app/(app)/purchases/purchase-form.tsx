@@ -9,6 +9,8 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import {
   addIngredientToCart,
   changeCartLineQuantity,
+  linePriceFromTotal,
+  lineTotalFromPrice,
   removeCartLine,
   type PurchaseCartLine,
 } from "@/lib/purchases/cart";
@@ -207,11 +209,47 @@ export function PurchaseForm({
       setQuickSaving(false);
     }
   };
-  const updateLine = (key: string, patch: Partial<PurchaseCartLine>) =>
-    setLines(lines.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  const changeQty = (key: string, delta: number) =>
-    setLines(changeCartLineQuantity(lines, key, delta));
+  /** با تغییر مقدار، مبلغ کل قلم از قیمت واحد فعلی بازمحاسبه می‌شود */
+  const recomputeLineTotal = (line: PurchaseCartLine): PurchaseCartLine => {
+    const total = lineTotalFromPrice(parseNumberInput(line.unit_price), Number(line.quantity));
+    return total !== null ? { ...line, line_total: String(total) } : line;
+  };
+
+  const updateLine = (key: string, patch: Partial<PurchaseCartLine>) => {    const next = lines.map((l) => (l.key === key ? { ...l, ...patch } : l));
+    // با تغییر مقدار، مبلغ کل قلم از قیمت واحد بازمحاسبه می‌شود
+    setLines(
+      patch.quantity === undefined
+        ? next
+        : next.map((l) => (l.key === key ? recomputeLineTotal(l) : l)),
+    );
+  };
+  const changeQty = (key: string, delta: number) => {
+    const next = changeCartLineQuantity(lines, key, delta);
+    setLines(next.map((l) => (l.key === key ? recomputeLineTotal(l) : l)));
+  };
   const removeLine = (key: string) => setLines(removeCartLine(lines, key));
+
+  /** با تغییر قیمت واحد، مبلغ کل قلم خودکار به‌روز می‌شود */
+  const updateLinePrice = (key: string, raw: string) => {
+    setLines(
+      lines.map((l) => {
+        if (l.key !== key) return l;
+        const total = lineTotalFromPrice(parseNumberInput(raw), Number(l.quantity));
+        return { ...l, unit_price: raw, ...(total !== null ? { line_total: String(total) } : {}) };
+      }),
+    );
+  };
+
+  /** با ورود «مبلغ کل قلم»، قیمت هر واحد خودکار حساب می‌شود (مبلغ ÷ مقدار) */
+  const updateLineTotal = (key: string, raw: string) => {
+    setLines(
+      lines.map((l) => {
+        if (l.key !== key) return l;
+        const price = linePriceFromTotal(parseNumberInput(raw), Number(l.quantity));
+        return { ...l, line_total: raw, ...(price !== null ? { unit_price: String(price) } : {}) };
+      }),
+    );
+  };
 
   const converted = lines.map((line) => {
     const ing = ingMap.get(line.ingredient_id);
@@ -312,11 +350,21 @@ export function PurchaseForm({
                 </div>
               </div>
               <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
-                <label><span className="mb-1 block">مقدار ({UNIT_LABEL[line.unit]})</span>
-                  <input dir="ltr" inputMode="decimal" value={line.quantity} onChange={(e) => updateLine(line.key, { quantity: e.target.value })} className={inputCls} />
+                <label className="rounded-md border border-primary/30 bg-primary-soft/40 px-1.5 py-1"><span className="mb-1 block font-medium">مبلغ کل قلم (تومان)</span>
+                  <input
+                    dir="ltr"
+                    inputMode="decimal"
+                    value={line.line_total ?? (res.error ? "" : String(res.line_total))}
+                    onChange={(e) => updateLineTotal(line.key, e.target.value)}
+                    placeholder="مثلاً 1800000"
+                    className={inputCls}
+                  />
                 </label>
                 <label><span className="mb-1 block">قیمت هر {UNIT_LABEL[line.unit]}</span>
-                  <input dir="ltr" inputMode="decimal" value={line.unit_price} onChange={(e) => updateLine(line.key, { unit_price: e.target.value })} className={inputCls} />
+                  <input dir="ltr" inputMode="decimal" value={line.unit_price} onChange={(e) => updateLinePrice(line.key, e.target.value)} placeholder="خودکار از مبلغ ÷ مقدار" className={inputCls} />
+                </label>
+                <label><span className="mb-1 block">مقدار ({UNIT_LABEL[line.unit]})</span>
+                  <input dir="ltr" inputMode="decimal" value={line.quantity} onChange={(e) => updateLine(line.key, { quantity: e.target.value })} className={inputCls} />
                 </label>
                 <label><span className="mb-1 block">واحد</span>
                   <select value={line.unit} onChange={(e) => updateLine(line.key, { unit: e.target.value as PurchaseUnit, pack_size_id: e.target.value === "pack" ? line.pack_size_id : "" })} className={inputCls}>

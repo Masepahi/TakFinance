@@ -10,6 +10,8 @@ import { allowedPurchaseUnits, convertPurchaseLine, preparePurchaseLine } from "
 import {
   addIngredientToCart,
   changeCartLineQuantity,
+  linePriceFromTotal,
+  lineTotalFromPrice,
   removeCartLine,
   type PurchaseCartLine,
 } from "@/lib/purchases/cart";
@@ -171,6 +173,40 @@ describe("سبد خرید کلیکی خرید", () => {
   });
 });
 
+describe("مبلغ کل قلم و حساب خودکار قیمت واحد", () => {
+  it("قیمت واحد × مقدار = مبلغ کل (گرد ۲ رقم اعشار)", () => {
+    expect(lineTotalFromPrice(600, 3000)).toBe(1800000);
+    expect(lineTotalFromPrice(16.23, 1600)).toBe(25968);
+    // گرد کردن مثل فاکتور (۲ رقم)
+    expect(lineTotalFromPrice(333.3333, 3)).toBe(1000);
+    expect(lineTotalFromPrice(0.1, 3)).toBe(0.3);
+  });
+
+  it("مبلغ کل ÷ مقدار = قیمت واحد (گرد ۴ رقم اعشار مثل پایگاه داده)", () => {
+    expect(linePriceFromTotal(1800000, 3000)).toBe(600);
+    expect(linePriceFromTotal(1000, 3)).toBe(333.3333);
+    expect(linePriceFromTotal(25968, 1600)).toBe(16.23);
+  });
+
+  it("ورودی نامعتبر (صفر/منفی/غیرعددی) null برمی‌گرداند", () => {
+    expect(lineTotalFromPrice(Number.NaN, 10)).toBeNull();
+    expect(lineTotalFromPrice(-5, 10)).toBeNull();
+    expect(lineTotalFromPrice(100, 0)).toBeNull();
+    expect(linePriceFromTotal(Number.NaN, 10)).toBeNull();
+    expect(linePriceFromTotal(100, -1)).toBeNull();
+    expect(linePriceFromTotal(100, Number.NaN)).toBeNull();
+  });
+
+  it("گردش کامل: مبلغ کل → قیمت واحد → دوباره مبلغ کل همان عدد است", () => {
+    const total = 1800000;
+    const price = linePriceFromTotal(total, 3000)!;
+    expect(lineTotalFromPrice(price, 3000)).toBe(total);
+    const total2 = 25968;
+    const price2 = linePriceFromTotal(total2, 1600)!;
+    expect(lineTotalFromPrice(price2, 1600)).toBe(total2);
+  });
+});
+
 describe("میانگین موزون بهای خرید", () => {
   it("تغییر قیمت خرید، میانگین را بر اساس موجودی قبلی و مقدار جدید محاسبه می‌کند", () => {
     expect(weightedAverageCost(10, 100, 30, 120)).toBeCloseTo(115, 6);
@@ -284,6 +320,25 @@ describe("قرارداد پیاده‌سازی UI/سرور برای تغییرا
     // سازگاری RPC فعلی: تأمین‌کننده nullable است و داده قبلی حفظ می‌شود
     expect(purchaseActions).toContain("p_supplier_id: isUuid(supplierRaw) ? supplierRaw : null");
     expect(purchaseActions).toContain("supabase.rpc(\"create_purchase\"");
+  });
+
+  it("هر قلم سبد خرید «مبلغ کل» دارد و قیمت واحد خودکار حساب می‌شود", () => {
+    expect(purchaseForm).toContain("مبلغ کل قلم (تومان)");
+    expect(purchaseForm).toContain("updateLineTotal");
+    expect(purchaseForm).toContain("updateLinePrice");
+    expect(purchaseForm).toContain("linePriceFromTotal(");
+    expect(purchaseForm).toContain("lineTotalFromPrice(");
+    expect(purchaseForm).toContain("recomputeLineTotal");
+  });
+
+  it("پس از ثبت موفق سفارش، سبد POS به حالت اول برمی‌گردد (جلوگیری از ثبت تکراری)", () => {
+    const orderForm = read("src/app/(app)/orders/order-form.tsx");
+    expect(orderForm).toContain("resetFormAfterSuccess");
+    expect(orderForm).toContain('info.includes("status=created")');
+    expect(orderForm).toContain("setCart([])");
+    expect(orderForm).toContain('tokenRef.current = ""');
+    expect(orderForm).toContain("submittingRef.current = false");
+    expect(orderForm).toContain("setSplitAmounts({})");
   });
 
   it("RPC پرفروش‌ها فقط سفارش‌های پرداخت‌شده و محصولات فعال را برمی‌گرداند و برای admin/staff مجاز است", () => {

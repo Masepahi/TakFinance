@@ -9,6 +9,8 @@ export interface PurchaseCartLine {
   unit_price: string;
   pack_size_id: string;
   package_count: string;
+  /** مبلغ کل قلم (تومان) — برای ورود دستی و حساب خودکار قیمت واحد */
+  line_total?: string;
 }
 
 export function formatQuantityInput(value: number): string {
@@ -72,4 +74,27 @@ export function removeCartLine(
   key: string,
 ): PurchaseCartLine[] {
   return lines.filter((line) => line.key !== key);
+}
+
+/**
+ * مبلغ کل قلم از روی قیمت واحد و مقدار (گرد تا ۲ رقم اعشار مثل فاکتور).
+ * خروجی null یعنی ورودی نامعتبر است (مقدار یا قیمت صفر/منفی/غیرعددی).
+ */
+export function lineTotalFromPrice(price: number, quantity: number): number | null {
+  if (!Number.isFinite(price) || price < 0 || !Number.isFinite(quantity) || quantity <= 0) {
+    return null;
+  }
+  return Math.round(price * quantity * 100) / 100;
+}
+
+/**
+ * قیمت واحد از روی مبلغ کل قلم و مقدار (گرد تا ۴ رقم اعشار — همان
+ * دقتی که پایگاه داده برای unit_price ذخیره می‌کند). این وارونهٔ
+ * lineTotalFromPrice است تا ورود «مبلغ کل» خودکار «قیمت هر واحد» را بسازد.
+ */
+export function linePriceFromTotal(total: number, quantity: number): number | null {
+  if (!Number.isFinite(total) || total < 0 || !Number.isFinite(quantity) || quantity <= 0) {
+    return null;
+  }
+  return Math.round((total / quantity) * 10000) / 10000;
 }

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { BookOpen, Loader2, Plus, Trash2 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { SortableTable } from "@/components/ui/sortable-table";
@@ -10,6 +9,7 @@ import { requireAdminPage } from "@/lib/auth/guards";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { addRecipeItemAction, removeRecipeItemAction, saveRecipeAction } from "./actions";
+import { RecipeProductList } from "./product-list";
 
 export const metadata = { title: "دستور پخت و بهای تمام‌شده" };
 
@@ -82,19 +82,14 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           <Card>
             <CardHeader title="محصولات" actions={<BookOpen className="h-4 w-4 text-muted" />} />
             <CardBody>
-              <ul className="max-h-[520px] space-y-1 overflow-y-auto">
-                {products.map((p) => {
-                  const active = selected?.id === p.id;
-                  return (
-                    <li key={p.id}>
-                      <Link href={`/recipes?product=${p.id}`} className={`flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-sm ${active ? "bg-primary-soft font-semibold text-primary" : "text-muted hover:bg-neutral-100 hover:text-foreground"}`}>
-                        <span className="truncate">{p.name}</span>
-                        {recipes.some((r) => r.product_id === p.id) ? <Badge tone="success">دارد</Badge> : <Badge tone="neutral">بدون دستور</Badge>}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
+              <RecipeProductList
+                selectedId={selected?.id ?? ""}
+                products={products.map((p) => ({
+                  id: p.id,
+                  name: p.name,
+                  hasRecipe: recipes.some((r) => r.product_id === p.id),
+                }))}
+              />
             </CardBody>
           </Card>
 

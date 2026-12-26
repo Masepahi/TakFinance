@@ -204,6 +204,96 @@ export async function deletePurchaseAction(formData: FormData): Promise<void> {
   redirect("/purchases?status=deleted");
 }
 
+/**
+ * اصلاح یک برگشت ثبت‌شده (مدیر):
+ * - مقدار جدید بیشتر از قبل → برگشت اضافه (return_purchase_item)
+ * - مقدار جدید کمتر از قبل → انصراف بخشی از برگشت (reverse_purchase_return)
+ * موجودی، میانگین موزون و مبلغ فاکتور همگی در پایگاه داده اصلاح می‌شوند.
+ */
+export async function updatePurchaseReturnAction(formData: FormData): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (user.role !== "admin") redirect("/orders");
+  const itemId = formText(formData, "itemId", 40);
+  const newQty = parseNumberInput(formData.get("quantity"));
+  const reason = formText(formData, "reason", 200);
+  if (!isUuid(itemId)) redirect("/purchases?error=" + encodeURIComponent("قلم خرید معتبر نیست."));
+  if (!Number.isFinite(newQty) || newQty < 0) redirect("/purchases?error=" + encodeURIComponent("مقدار برگشت جدید نامعتبر است."));
+  if (reason.length < 2) redirect("/purchases?error=" + encodeURIComponent("دلیل اصلاح برگشت الزامی است."));
+
+  const supabase = await getServerClient();
+  const { data: item } = await supabase
+    .from("purchase_items")
+    .select("id, quantity, returned_quantity")
+    .eq("id", itemId)
+    .maybeSingle();
+  if (!item) redirect("/purchases?error=" + encodeURIComponent("قلم خرید پیدا نشد."));
+  const current = Math.round(Number(item.returned_quantity ?? 0) * 1000) / 1000;
+  const limit = Number(item.quantity);
+  if (newQty > limit + 0.0001) {
+    redirect("/purchases?error=" + encodeURIComponent("مقدار برگشت جدید نمی‌تواند بیشتر از مقدار خرید باشد."));
+  }
+  const delta = Math.round((newQty - current) * 1000) / 1000;
+  if (delta > 0) {
+    const { error } = await supabase.rpc("return_purchase_item", {
+      p_purchase_item_id: itemId,
+      p_quantity: delta,
+      p_reason: reason,
+    });
+    if (error) redirect("/purchases?error=" + encodeURIComponent(friendlyError(error.message, "افزایش برگشت ناموفق بود؛ موجودی را بررسی کنید.")));
+  } else if (delta < 0) {
+    const { error } = await supabase.rpc("reverse_purchase_return", {
+      p_purchase_item_id: itemId,
+      p_quantity: -delta,
+      p_reason: reason,
+    });
+    if (error) redirect("/purchases?error=" + encodeURIComponent(friendlyError(error.message, "کاهش برگشت ناموفق بود.")));
+  }
+  revalidatePath("/purchases");
+  revalidatePath("/inventory");
+  revalidatePath("/finance");
+  revalidatePath("/expenses");
+  revalidatePath("/recipes");
+  revalidatePath("/products");
+  revalidatePath("/");
+  redirect("/purchases?status=return-updated");
+}
+
+/** لغو کامل برگشت یک قلم (مدیر) — موجودی و مبلغ فاکتور برمی‌گردد */
+export async function deletePurchaseReturnAction(formData: FormData): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (user.role !== "admin") redirect("/orders");
+  const itemId = formText(formData, "itemId", 40);
+  const reason = formText(formData, "reason", 200) || "انصراف کامل برگشت توسط مدیر";
+  if (!isUuid(itemId)) redirect("/purchases?error=" + encodeURIComponent("قلم خرید معتبر نیست."));
+
+  const supabase = await getServerClient();
+  const { data: item } = await supabase
+    .from("purchase_items")
+    .select("id, returned_quantity")
+    .eq("id", itemId)
+    .maybeSingle();
+  if (!item) redirect("/purchases?error=" + encodeURIComponent("قلم خرید پیدا نشد."));
+  const returned = Math.round(Number(item.returned_quantity ?? 0) * 1000) / 1000;
+  if (returned <= 0) redirect("/purchases?error=" + encodeURIComponent("برگشتی برای این قلم ثبت نشده است."));
+
+  const { error } = await supabase.rpc("reverse_purchase_return", {
+    p_purchase_item_id: itemId,
+    p_quantity: returned,
+    p_reason: reason,
+  });
+  if (error) redirect("/purchases?error=" + encodeURIComponent(friendlyError(error.message, "لغو برگشت ناموفق بود.")));
+  revalidatePath("/purchases");
+  revalidatePath("/inventory");
+  revalidatePath("/finance");
+  revalidatePath("/expenses");
+  revalidatePath("/recipes");
+  revalidatePath("/products");
+  revalidatePath("/");
+  redirect("/purchases?status=return-deleted");
+}
+
 /** برگشت از خرید و اصلاح فاکتور (فقط مدیر) — اتمیک در پایگاه داده */
 export async function returnPurchaseItemAction(formData: FormData): Promise<void> {
   const user = await getCurrentUser();

@@ -135,12 +135,43 @@ export function OrderForm({ products, categories, methods, tables, topSellers }:
           submittingRef.current = false;
         }
       } catch (e) {
-        if (e instanceof Error && /NEXT_REDIRECT/.test(e.message)) return;
+        // هدایت موفق (redirect) = ثبت سفارش انجام شده؛ سبد به حالت اول برمی‌گردد
+        // تا سفارش بعدی اشتباً با همان سبد/توکن ثبت نشود.
+        const info = `${e instanceof Error ? e.message : ""} ${
+          e && typeof e === "object" && "digest" in e ? String((e as { digest?: unknown }).digest) : ""
+        }`;
+        if (info.includes("NEXT_REDIRECT")) {
+          if (info.includes("status=created")) resetFormAfterSuccess();
+          return;
+        }
         setError("ثبت سفارش ناموفق بود؛ دوباره تلاش کنید.");
         tokenRef.current = "";
         submittingRef.current = false;
       }
     });
+  };
+
+  /** بازگرداندن کامل فرم POS به حالت اولیه پس از ثبت موفق سفارش */
+  const resetFormAfterSuccess = () => {
+    setCart([]);
+    setEditingKey(null);
+    setCategoryId("all");
+    setSearch("");
+    setType("dine_in");
+    setTableNo("");
+    setNote("");
+    setDiscountMode("amount");
+    setDiscountValue("");
+    setDiscountReason("");
+    setPayMode("cash");
+    setSplitAmounts({});
+    setSplitEnabled(false);
+    setSplitPeople("2");
+    setCopied(false);
+    setMobileCartOpen(false);
+    setError("");
+    tokenRef.current = "";
+    submittingRef.current = false;
   };
 
   const cartPanel: ReactNode = (

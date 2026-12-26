@@ -14,7 +14,7 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { getServerClient } from "@/lib/supabase/server";
 import type { BaseUnit } from "@/lib/purchases/convert";
 import { PurchaseForm } from "./purchase-form";
-import { deletePurchaseAction, returnPurchaseItemAction, updatePurchaseDetailsAction } from "./actions";
+import { deletePurchaseAction, returnPurchaseItemAction, updatePurchaseDetailsAction, updatePurchaseReturnAction, deletePurchaseReturnAction } from "./actions";
 
 export const metadata = { title: "خرید" };
 const UNIT: Record<string, string> = { g: "گرم", ml: "میلی‌لیتر", unit: "عدد" };
@@ -26,6 +26,8 @@ const STATUS_MESSAGES: Record<string, string> = {
   returned: "برگشت از خرید ثبت شد؛ موجودی و میانگین بها اصلاح گردید.",
   updated: "مشخصات فاکتور خرید ویرایش شد.",
   deleted: "خرید حذف شد؛ باقیمانده موجودی برگردانده و در Audit ثبت گردید.",
+  "return-updated": "مقدار برگشت اصلاح شد؛ موجودی و میانگین بهای مواد به‌روزرسانی شد.",
+  "return-deleted": "برگشت لغو شد؛ کالا به موجودی برگشت و مبلغ فاکتور اصلاح گردید.",
 };
 
 export default function PurchasesPage({ searchParams }: PageProps<"/purchases">) {
@@ -91,9 +93,11 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const packMap: Record<string, Array<{ id: string; label: string; base_quantity: number }>> = {};
   for (const p of packs) (packMap[p.ingredient_id] ??= []).push({ id: p.id, label: p.label, base_quantity: p.base_quantity });
   const totalDebt = purchases.reduce((s, p) => s + Math.max(Number(p.grand_total) - Number(p.paid_amount), 0), 0);
-  const returnable = isAdmin
-    ? (((await db.from("purchase_items").select("id, purchase_id, ingredient_id, quantity, unit, unit_price, returned_quantity, total_price").order("created_at", { ascending: false }).limit(60)).data ?? []) as Array<{ id: string; purchase_id: string; ingredient_id: string; quantity: number; unit: string; unit_price: number; returned_quantity: number; total_price: number }>)
+  const recentItems = isAdmin
+    ? (((await db.from("purchase_items").select("id, purchase_id, ingredient_id, quantity, unit, unit_price, returned_quantity, total_price").order("created_at", { ascending: false }).limit(120)).data ?? []) as Array<{ id: string; purchase_id: string; ingredient_id: string; quantity: number; unit: string; unit_price: number; returned_quantity: number; total_price: number }>)
     : [];
+  const returnable = recentItems.filter((it) => Number(it.quantity) - Number(it.returned_quantity ?? 0) > 0);
+  const returnedItems = recentItems.filter((it) => Number(it.returned_quantity ?? 0) > 0);
   const purchaseById = new Map(purchases.map((p) => [p.id, p]));
   const ingName = new Map(ingredients.map((i) => [i.id, i.name]));
 
@@ -122,18 +126,18 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         </CardBody>
       </Card>
 
-      {isAdmin && returnable.some((it) => Number(it.quantity) - Number(it.returned_quantity ?? 0) > 0) ? (
+      {returnable.length > 0 ? (
         <Card>
           <CardHeader title="برگشت از خرید / اصلاح فاکتور" description="با برگشت کالا، موجودی و میانگین بهای ماده و بهای تمام‌شده محصولات به‌صورت خودکار اصلاح می‌شود." />
           <CardBody className="space-y-2">
-            {returnable.filter((it) => Number(it.quantity) - Number(it.returned_quantity ?? 0) > 0).slice(0, 12).map((it) => {
+            {returnable.slice(0, 12).map((it) => {
               const remaining = Number(it.quantity) - Number(it.returned_quantity ?? 0);
               const p = purchaseById.get(it.purchase_id);
               return (
                 <details key={it.id} className="rounded-lg border border-border bg-background px-3 py-2 text-xs">
                   <summary className="flex cursor-pointer flex-wrap justify-between gap-2">
                     <span className="font-medium">{ingName.get(it.ingredient_id) ?? "ماده"} — {formatNumber(remaining)} {UNIT[it.unit] ?? it.unit} قابل برگشت</span>
-                    <span className="text-muted">فاکتور {p?.invoice_no ?? "—"} · {p ? formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" }) : ""}</span>
+                    <span className="text-muted">مبلغ خرید: {formatToman(Number(it.quantity) * Number(it.unit_price))} ({formatToman(Number(it.unit_price))} هر {UNIT[it.unit] ?? it.unit}) · فاکتور {p?.invoice_no ?? "—"} · {p ? formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" }) : ""}</span>
                   </summary>
                   <form action={returnPurchaseItemAction} className="mt-2 flex flex-wrap items-end gap-2">
                     <input type="hidden" name="itemId" value={it.id} />
@@ -141,6 +145,57 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                     <label className="min-w-[160px] flex-1 text-[11px]"><span className="mb-1 block">دلیل برگشت</span><input name="reason" required placeholder="مثلاً مرجوعی به تأمین‌کننده" className={inputCls} /></label>
                     <SubmitButton pendingText="در حال ثبت…" className="rounded-lg border border-danger/30 bg-surface px-3 py-2 text-[11px] text-danger">ثبت برگشت</SubmitButton>
                   </form>
+                </details>
+              );
+            })}
+          </CardBody>
+        </Card>
+      ) : null}
+
+      {returnedItems.length > 0 ? (
+        <Card>
+          <CardHeader
+            title={`برگشت‌های ثبت‌شده (${formatNumber(returnedItems.length)})`}
+            description="اگر برگشتی را اشتباه ثبت کرده‌اید مقدار آن را اصلاح یا کاملاً لغو کنید؛ موجودی، میانگین بهای مواد و مبلغ فاکتور خودکار اصلاح می‌شود."
+          />
+          <CardBody className="space-y-2">
+            {returnedItems.slice(0, 12).map((it) => {
+              const returned = Number(it.returned_quantity ?? 0);
+              const p = purchaseById.get(it.purchase_id);
+              return (
+                <details key={`ret-${it.id}`} className="rounded-lg border border-border bg-background px-3 py-2 text-xs">
+                  <summary className="flex cursor-pointer flex-wrap justify-between gap-2">
+                    <span className="font-medium">
+                      {ingName.get(it.ingredient_id) ?? "ماده"} — {formatNumber(returned)} {UNIT[it.unit] ?? it.unit} برگشت شد
+                      <span className="ms-2 text-muted">مبلغ برگشت: {formatToman(returned * Number(it.unit_price))}</span>
+                    </span>
+                    <span className="text-muted">مبلغ خرید قلم: {formatToman(Number(it.quantity) * Number(it.unit_price))} · فاکتور {p?.invoice_no ?? "—"}</span>
+                  </summary>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    <form action={updatePurchaseReturnAction} className="space-y-2 rounded-lg border border-border bg-background p-2.5">
+                      <input type="hidden" name="itemId" value={it.id} />
+                      <label className="block"><span className="mb-1 block font-medium">مقدار برگشت (مجموع نهایی)</span>
+                        <input name="quantity" dir="ltr" inputMode="decimal" defaultValue={returned} required className={inputCls} />
+                      </label>
+                      <label className="block"><span className="mb-1 block font-medium">دلیل اصلاح</span>
+                        <input name="reason" required placeholder="مثلاً اشتباه در ثبت مقدار" className={inputCls} />
+                      </label>
+                      <SubmitButton pendingText="در حال ذخیره…" className={btnTiny}>ذخیره اصلاح برگشت</SubmitButton>
+                    </form>
+                    <div className="space-y-1.5 rounded-lg border border-border bg-background p-2.5">
+                      <p className="text-[11px] leading-5 text-muted">
+                        کم کردن مقدار = بازگشت بخشی از کالا به فاکتور و موجودی؛ بیشتر کردن = برگشت بیشتر. «لغو برگشت» کل برگشت این قلم را برمی‌گرداند.
+                      </p>
+                      <ConfirmActionForm
+                        action={deletePurchaseReturnAction}
+                        confirmMessage={`کل برگشت ${formatNumber(returned)} ${UNIT[it.unit] ?? it.unit} از «${ingName.get(it.ingredient_id) ?? "این قلم"}» لغو شود؟\n\nکالا به موجودی انبار برمی‌گردد، میانگین بهای ماده و مبلغ فاکتور خرید اصلاح و ماجرا در Audit ثبت می‌شود.`}
+                        fields={{ itemId: it.id, reason: "انصراف کامل برگشت توسط مدیر" }}
+                        buttonClassName="rounded-md border border-danger/40 bg-surface px-2.5 py-1.5 text-[11px] font-medium text-danger hover:bg-danger-soft"
+                      >
+                        لغو برگشت
+                      </ConfirmActionForm>
+                    </div>
+                  </div>
                 </details>
               );
             })}
