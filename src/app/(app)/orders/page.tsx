@@ -7,12 +7,15 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { requireStaffOrAdminPage } from "@/lib/auth/guards";
 import { formatJalali, formatTehranTime } from "@/lib/date/jalali";
+import { tehranTodayKey } from "@/lib/date/range";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getServerClient } from "@/lib/supabase/server";
 import { rankTopSellers } from "@/lib/orders/top-sellers";
 import { OrderForm, type OrderProduct, type TopSeller } from "./order-form";
-import { addPaymentAction, cancelOrderAction, updateDiscountAction } from "./actions";
+import { addPaymentAction, cancelOrderAction, deleteOrderAction, removeOrderItemAction, updateDiscountAction, updateOrderDateAction } from "./actions";
+import { ConfirmActionForm } from "@/components/ui/confirm-submit";
+import { JalaliDateInput } from "@/components/ui/jalali-date-input";
 
 export const metadata = { title: "ثبت سفارش" };
 
@@ -105,7 +108,19 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const profileName = new Map(staffRows.map((p) => [p.id, p.full_name || "کاربر"]));
   const methodName = new Map(methods.map((m) => [m.id, m.name]));
 
-  const notice = errorMsg ? { ok: false, text: errorMsg } : okStatus === "created" ? { ok: true, text: "سفارش با موفقیت ثبت شد." } : okStatus ? { ok: true, text: "سفارش به‌روزرسانی شد." } : null;
+  const STATUS_TEXT: Record<string, string> = {
+    created: "سفارش با موفقیت ثبت شد.",
+    paid: "پرداخت سفارش ثبت شد.",
+    cancelled: "سفارش لغو شد و موجودی مواد برگردانده شد.",
+    "discount-updated": "تخفیف سفارش به‌روزرسانی شد.",
+    updated: "سفارش به‌روزرسانی شد.",
+    deleted: "سفارش حذف شد؛ موجودی مواد برگردانده شد.",
+  };
+  const notice = errorMsg
+    ? { ok: false, text: errorMsg }
+    : okStatus
+      ? { ok: true, text: STATUS_TEXT[okStatus] ?? "عملیات با موفقیت انجام شد." }
+      : null;
 
   return (
     <div className="space-y-4">
@@ -121,6 +136,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
               methods={methods.map((m) => ({ id: m.id, name: m.name, code: m.code }))}
               tables={TABLES}
               topSellers={topSellers}
+              today={tehranTodayKey()}
             />
           )}
         </CardBody>
@@ -152,7 +168,22 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                 <div className="mt-2 space-y-2 border-t border-border pt-2 text-xs">
                   <ul className="space-y-1">
                     {oItems.map((it) => (
-                      <li key={it.id} className="flex justify-between gap-2"><span>{it.product_name} × {formatNumber(it.quantity)}{it.note ? ` (${it.note})` : ""}</span><span>{formatToman(it.line_total ?? it.quantity * it.unit_price)}</span></li>
+                      <li key={it.id} className="flex items-center justify-between gap-2">
+                        <span>{it.product_name} × {formatNumber(it.quantity)}{it.note ? ` (${it.note})` : ""}</span>
+                        <span className="flex items-center gap-2">
+                          <span>{formatToman(it.line_total ?? it.quantity * it.unit_price)}</span>
+                          {isAdmin && o.status !== "cancelled" ? (
+                            <ConfirmActionForm
+                              action={removeOrderItemAction}
+                              confirmMessage={`قلم «${it.product_name}» × ${formatNumber(it.quantity)} از این سفارش حذف شود؟\n\nموجودی مواد آن به انبار برمی‌گردد و مبلغ سفارش کم می‌شود. اگر مبلغ پرداختی از مبلغ جدید بیشتر شود، حذف متوقف می‌شود.`}
+                              fields={{ orderId: o.id, itemId: it.id, reason: "حذف قلم از سفارش توسط مدیر" }}
+                              buttonClassName="rounded border border-danger/40 px-2 py-0.5 text-[11px] text-danger hover:bg-danger-soft"
+                            >
+                              حذف قلم
+                            </ConfirmActionForm>
+                          ) : null}
+                        </span>
+                      </li>
                     ))}
                   </ul>
                   {oPays.length > 0 ? <p className="text-muted">پرداخت‌ها: {oPays.map((p) => `${methodName.get(p.method_id) ?? "روش"} ${formatNumber(p.amount)} تومان`).join(" · ")}</p> : null}
@@ -187,6 +218,31 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                       <label className="min-w-[180px] flex-1 text-[11px]"><span className="mb-1 block">دلیل لغو (برگشت خودکار موجودی)</span><input name="reason" required className={inputCls} /></label>
                       <SubmitButton pendingText="در حال لغو…" className="rounded-lg border border-danger/30 bg-surface px-3 py-2 text-xs text-danger">لغو سفارش</SubmitButton>
                     </form>
+                  ) : null}
+                  {isAdmin ? (
+                    <div className="mt-2 flex flex-wrap items-end gap-2 rounded-lg border border-border bg-surface p-2">
+                      {o.status !== "cancelled" ? (
+                        <form action={updateOrderDateAction} className="flex flex-wrap items-end gap-2">
+                          <input type="hidden" name="orderId" value={o.id} />
+                          <JalaliDateInput
+                            name="placedDate"
+                            defaultValue={tehranTodayKey(new Date(o.placed_at))}
+                            label="تاریخ سفارش"
+                          />
+                          <SubmitButton pendingText="در حال ذخیره…" className="rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover">ذخیره تاریخ</SubmitButton>
+                        </form>
+                      ) : (
+                        <p className="text-[11px] text-muted">سفارش لغو شده؛ فقط حذف کامل امکان‌پذیر است.</p>
+                      )}
+                      <ConfirmActionForm
+                        action={deleteOrderAction}
+                        confirmMessage={`سفارش ${o.order_no} کامل حذف شود؟\n\nموجودی مواد (مگر لغو‌شده) به انبار برمی‌گردد، پرداخت‌ها حذف و ماجرا در Audit ثبت می‌شود. این عملیات برگشت‌پذیر نیست.`}
+                        fields={{ orderId: o.id, reason: "حذف سفارش توسط مدیر" }}
+                        buttonClassName="rounded-lg border border-danger/40 bg-surface px-3 py-2 text-xs font-medium text-danger hover:bg-danger-soft"
+                      >
+                        حذف سفارش
+                      </ConfirmActionForm>
+                    </div>
                   ) : null}
                 </div>
               </details>

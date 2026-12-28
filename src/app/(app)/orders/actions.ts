@@ -21,6 +21,8 @@ export interface OrderSubmission {
   type: "dine_in" | "takeaway";
   tableNo?: string;
   note?: string;
+  /** کلید میلادی تاریخ سفارش (yyyy-mm-dd)؛ خالی = اکنون */
+  placedDate?: string;
   discountMode: DiscountMode;
   discountValue: number;
   discountReason?: string;
@@ -136,6 +138,13 @@ export async function submitOrderAction(payload: OrderSubmission): Promise<{ err
   if (discountResult.error) return { error: discountResult.error };
   const finalTotal = discountResult.total;
 
+  // تاریخ سفارش (شمسی → کلید میلادی در کلاینت)؛ فقط اعتبارسنجی ISO در سرور
+  const rawPlaced = typeof payload.placedDate === "string" ? payload.placedDate.trim() : "";
+  const placedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawPlaced) ? rawPlaced : null;
+  if (rawPlaced && !placedDate) {
+    return { error: "تاریخ سفارش معتبر نیست؛ تاریخ را مانند ۱۴۰۵/۱۰/۰۶ (شمسی) وارد کنید." };
+  }
+
   // ۳) اعتبارسنجی سخت‌گیرانه ردیف‌های پرداخت (رد مبلغ منفی/صفر/غیرعددی) و تطابق جمع با مبلغ نهایی
   if (payload.payments !== undefined && !Array.isArray(payload.payments)) {
     return { error: "اطلاعات پرداخت نامعتبر است." };
@@ -173,8 +182,22 @@ export async function submitOrderAction(payload: OrderSubmission): Promise<{ err
     // ثبت‌کننده همیشه از کاربر احراز هویت‌شده در پایگاه داده (auth.uid) گرفته می‌شود
     p_created_by: null,
   };
-  let result = await supabase.rpc("create_order", { ...rpcArgs, p_client_token: payload.clientRequestId });
-  if (result.error && /PGRST202|Could not find the function/i.test(result.error.message)) {
+  const isMissingFn = (message: string | null | undefined) =>
+    /PGRST202|Could not find the function|does not exist/i.test(message ?? "");
+  let result = await supabase.rpc("create_order", {
+    ...rpcArgs,
+    p_client_token: payload.clientRequestId,
+    p_placed_date: placedDate,
+  });
+  if (result.error && isMissingFn(result.error.message)) {
+    // دیتابیس هنوز مهاجرت تاریخ سفارش را اجرا نکرده — بدون پارامتر تاریخ
+    result = await supabase.rpc("create_order", {
+      ...rpcArgs,
+      p_client_token: payload.clientRequestId,
+    });
+  }
+  if (result.error && isMissingFn(result.error.message)) {
+    // نسخه خیلی قدیمی: بدون کلید idempotency
     result = await supabase.rpc("create_order", rpcArgs);
   }
   if (result.error) {
@@ -221,6 +244,76 @@ export async function cancelOrderAction(formData: FormData): Promise<void> {
   revalidatePath("/inventory");
   revalidatePath("/");
   redirect("/orders?status=cancelled");
+}
+
+/** ویرایش تاریخ سفارش ثبت‌شده (فقط مدیر) */
+export async function updateOrderDateAction(formData: FormData): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (user.role !== "admin") redirect("/orders");
+  const orderId = formText(formData, "orderId", 40);
+  const dateRaw = formText(formData, "placedDate", 10);
+  if (!isUuid(orderId)) fail("سفارش انتخابی معتبر نیست.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateRaw)) {
+    fail("تاریخ سفارش معتبر نیست؛ تاریخ را مانند ۱۴۰۵/۱۰/۰۶ (شمسی) وارد کنید.");
+  }
+  const supabase = await getServerClient();
+  const { error } = await supabase.rpc("update_order_date", {
+    p_order_id: orderId,
+    p_date: dateRaw,
+  });
+  if (error) fail(friendlyError(error.message, "ویرایش تاریخ سفارش ناموفق بود."));
+  revalidateOrderPaths();
+  redirect("/orders?status=updated");
+}
+
+/** حذف یک قلم از سفارش ثبت‌شده (فقط مدیر) — با برگرداندن موجودی همان قلم */
+export async function removeOrderItemAction(formData: FormData): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (user.role !== "admin") redirect("/orders");
+  const orderId = formText(formData, "orderId", 40);
+  const itemId = formText(formData, "itemId", 40);
+  const reason = formText(formData, "reason", 200);
+  if (!isUuid(orderId) || !isUuid(itemId)) fail("سفارش یا قلم انتخابی معتبر نیست.");
+  if (reason.length < 2) fail("دلیل حذف قلم الزامی است.");
+  const supabase = await getServerClient();
+  const { error } = await supabase.rpc("remove_order_item", {
+    p_order_id: orderId,
+    p_item_id: itemId,
+    p_reason: reason,
+  });
+  if (error) fail(friendlyError(error.message, "حذف قلم سفارش ناموفق بود."));
+  revalidateOrderPaths();
+  redirect("/orders?status=updated");
+}
+
+/** حذف کامل سفارش (فقط مدیر) — با برگرداندن موجودی و ثبت Audit کامل */
+export async function deleteOrderAction(formData: FormData): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  if (user.role !== "admin") redirect("/orders");
+  const orderId = formText(formData, "orderId", 40);
+  const reason = formText(formData, "reason", 200);
+  if (!isUuid(orderId)) fail("سفارش انتخابی معتبر نیست.");
+  if (reason.length < 2) fail("دلیل حذف سفارش الزامی است.");
+  const supabase = await getServerClient();
+  const { error } = await supabase.rpc("delete_order", {
+    p_order_id: orderId,
+    p_reason: reason,
+  });
+  if (error) fail(friendlyError(error.message, "حذف سفارش ناموفق بود."));
+  revalidateOrderPaths();
+  redirect("/orders?status=deleted");
+}
+
+function revalidateOrderPaths() {
+  revalidatePath("/orders");
+  revalidatePath("/");
+  revalidatePath("/inventory");
+  revalidatePath("/analytics");
+  revalidatePath("/finance");
+  revalidatePath("/break-even");
 }
 
 export async function updateDiscountAction(formData: FormData): Promise<void> {

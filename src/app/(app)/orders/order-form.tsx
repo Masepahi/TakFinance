@@ -2,6 +2,7 @@
 
 import { useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, Copy, Minus, Pencil, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
+import { JalaliDateInput } from "@/components/ui/jalali-date-input";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { computeOrderDiscount, type DiscountMode } from "@/lib/orders/discount";
 import { resolvePayments } from "@/lib/orders/payment-plan";
@@ -19,17 +20,20 @@ interface CartLine { key: string; product_id: string; quantity: number; note: st
 const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
 const btnTiny = "inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground";
 
-export function OrderForm({ products, categories, methods, tables, topSellers }: {
+export function OrderForm({ products, categories, methods, tables, topSellers, today }: {
   products: OrderProduct[];
   categories: CategoryOption[];
   methods: OrderMethod[];
   tables: string[];
   topSellers: TopSeller[];
+  /** کلید میلادی امروز (از سرور) برای پیش‌فرض تاریخ سفارش */
+  today: string;
 }) {
   const [categoryId, setCategoryId] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [type, setType] = useState<"dine_in" | "takeaway">("dine_in");
   const [tableNo, setTableNo] = useState("");
+  const [placedDateKey, setPlacedDateKey] = useState(today);
   const [note, setNote] = useState("");
   const [discountMode, setDiscountMode] = useState<DiscountMode>("amount");
   const [discountValue, setDiscountValue] = useState("");
@@ -128,6 +132,7 @@ export function OrderForm({ products, categories, methods, tables, topSellers }:
       try {
         const result = await submitOrderAction({
           type, tableNo: type === "dine_in" ? tableNo : "", note,
+          placedDate: placedDateKey,
           discountMode, discountValue: rawDiscountValue, discountReason,
           clientRequestId: token,
           items: cart.map((l) => ({ product_id: l.product_id, quantity: l.quantity, note: l.note, modifiers: l.modifiers })),
@@ -163,6 +168,7 @@ export function OrderForm({ products, categories, methods, tables, topSellers }:
     setSearch("");
     setType("dine_in");
     setTableNo("");
+    setPlacedDateKey(today);
     setNote("");
     setDiscountMode("amount");
     setDiscountValue("");
@@ -319,6 +325,17 @@ export function OrderForm({ products, categories, methods, tables, topSellers }:
               {tables.map((t) => <option key={t} value={t}>میز {t}</option>)}
             </select>
           ) : null}
+          <div className="min-w-[168px]">
+            <JalaliDateInput
+              key={placedDateKey}
+              name="placedDate"
+              defaultValue={placedDateKey}
+              label="تاریخ سفارش"
+              onKeyChange={(key) => {
+                if (key) setPlacedDateKey(key);
+              }}
+            />
+          </div>
           <div className="relative min-w-[160px] flex-1">
             <Search className="pointer-events-none absolute end-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
             <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی محصول…" className={`${inputCls} pe-8`} />
