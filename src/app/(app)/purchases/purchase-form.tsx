@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ChevronDown, ChevronUp, Minus, Plus, Search, ShoppingCart, Trash2, Wheat } from "lucide-react";
+import { ChevronDown, ChevronUp, Minus, Pencil, Plus, Search, ShoppingCart, Trash2, Wheat } from "lucide-react";
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { parseNumberInput } from "@/lib/format/parse";
@@ -20,7 +20,7 @@ import {
   type BaseUnit,
   type PurchaseUnit,
 } from "@/lib/purchases/convert";
-import { createPurchaseAction, quickCreateIngredientAction } from "./actions";
+import { createPurchaseAction, quickCreateIngredientAction, quickUpdateIngredientAction } from "./actions";
 
 export interface PurchaseIngredient {
   id: string;
@@ -155,8 +155,20 @@ export function PurchaseForm({
   const [quickSaving, setQuickSaving] = useState(false);
   const [quick, setQuick] = useState({ name: "", category: "", unit: "g" as BaseUnit, quantity: "", unitPrice: "", threshold: "" });
   const [extra, setExtra] = useState<PurchaseIngredient[]>([]);
+  // اصلاح سریع مشخصات قلم (نام/دسته/واحد پایه) از داخل سبد خرید
+  const [overrides, setOverrides] = useState<Record<string, { name: string; category: string; unit: BaseUnit }>>({});
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [edit, setEdit] = useState({ name: "", category: "", unit: "g" as BaseUnit });
+  const [editError, setEditError] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
 
-  const allIngredients = useMemo(() => [...ingredients, ...extra], [ingredients, extra]);
+  const allIngredients = useMemo(() => {
+    const merged = [...ingredients, ...extra].map((i) => {
+      const override = overrides[i.id];
+      return override ? { ...i, name: override.name, category: override.category, unit: override.unit } : i;
+    });
+    return merged;
+  }, [ingredients, extra, overrides]);
   const ingMap = useMemo(() => new Map(allIngredients.map((i) => [i.id, i])), [allIngredients]);
   const categories = useMemo(
     () => [...new Set(allIngredients.map((i) => i.category || "عمومی"))],
@@ -209,6 +221,53 @@ export function PurchaseForm({
       setQuickSaving(false);
     }
   };
+  /** باز کردن فرم ویرایش مشخصات قلم (نام/دسته/واحد پایه) روی یک ردیف سبد */
+  const openEdit = (ing: PurchaseIngredient) => {
+    setEditingId(ing.id);
+    setEdit({ name: ing.name, category: ing.category, unit: ing.unit });
+    setEditError("");
+  };
+
+  /** ذخیرهٔ ویرایش قلم از داخل سبد خرید (RPC مشترک با اعتبارسنجی سمت سرور) */
+  const saveEdit = async () => {
+    if (editSaving || !editingId) return;
+    setEditError("");
+    if (edit.name.trim().length < 2) {
+      setEditError("نام قلم را وارد کنید (حداقل ۲ حرف).");
+      return;
+    }
+    const beforeUnit = allIngredients.find((i) => i.id === editingId)?.unit;
+    setEditSaving(true);
+    try {
+      const res = await quickUpdateIngredientAction({
+        id: editingId,
+        name: edit.name,
+        category: edit.category,
+        unit: edit.unit,
+      });
+      if (!res.ok) {
+        setEditError(res.error);
+        return;
+      }
+      const updated = res.ingredient;
+      setOverrides((cur) => ({
+        ...cur,
+        [updated.id]: { name: updated.name, category: updated.category, unit: updated.unit },
+      }));
+      // اگر واحد پایه عوض شد، قلم‌های سبد به واحد جدید برمی‌گردند و بسته انتخابی پاک می‌شود
+      if (beforeUnit && updated.unit !== beforeUnit) {
+        setLines((cur) =>
+          (cur ?? lines).map((l) => (l.ingredient_id === updated.id ? { ...l, unit: updated.unit, pack_size_id: "" } : l)),
+        );
+      }
+      setEditingId(null);
+    } catch {
+      setEditError("ویرایش ناموفق بود؛ دوباره تلاش کنید.");
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
   /** با تغییر مقدار، مبلغ کل قلم از قیمت واحد فعلی بازمحاسبه می‌شود */
   const recomputeLineTotal = (line: PurchaseCartLine): PurchaseCartLine => {
     const total = lineTotalFromPrice(parseNumberInput(line.unit_price), Number(line.quantity));
@@ -346,9 +405,51 @@ export function PurchaseForm({
                 <div className="flex shrink-0 items-center gap-1">
                   <button type="button" aria-label="کاهش تعداد" onClick={() => changeQty(line.key, -1)} className="rounded-md border border-border bg-surface p-1.5 text-muted hover:text-foreground"><Minus className="h-3.5 w-3.5" /></button>
                   <button type="button" aria-label="افزایش تعداد" onClick={() => changeQty(line.key, 1)} className="rounded-md border border-border bg-surface p-1.5 text-muted hover:text-foreground"><Plus className="h-3.5 w-3.5" /></button>
+                  {ing ? (
+                    <button type="button" aria-label="ویرایش مشخصات قلم" title="ویرایش نام، دسته‌بندی و واحد پایه" onClick={() => (editingId === ing.id ? setEditingId(null) : openEdit(ing))} className={`${btnTiny} ${editingId === ing.id ? "border-primary text-primary" : ""}`}><Pencil className="h-3.5 w-3.5" /></button>
+                  ) : null}
                   <button type="button" aria-label="حذف" onClick={() => removeLine(line.key)} className={btnTiny}><Trash2 className="h-3.5 w-3.5" /></button>
                 </div>
               </div>
+              {editingId === line.ingredient_id && ing ? (
+                <div className="mt-2 space-y-2 rounded-lg border border-primary/40 bg-primary-soft/40 p-2 text-[11px]">
+                  <p className="font-semibold text-foreground">ویرایش مشخصات «{ing.name}»</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <label className="block"><span className="mb-1 block">نام قلم</span>
+                      <input value={edit.name} onChange={(e) => setEdit((c) => ({ ...c, name: e.target.value }))} maxLength={80} className={inputCls} />
+                    </label>
+                    <label className="block"><span className="mb-1 block">دسته‌بندی</span>
+                      <input list="purchase-ingredient-categories" value={edit.category} onChange={(e) => setEdit((c) => ({ ...c, category: e.target.value }))} placeholder="مثلاً لبنیات" className={inputCls} />
+                    </label>
+                    <label className="block"><span className="mb-1 block">واحد پایه</span>
+                      <select value={edit.unit} onChange={(e) => setEdit((c) => ({ ...c, unit: e.target.value as BaseUnit }))} className={inputCls}>
+                        <option value="g">گرم</option>
+                        <option value="ml">میلی‌لیتر</option>
+                        <option value="unit">عدد</option>
+                      </select>
+                    </label>
+                  </div>
+                  {editError ? <p className="text-danger">{editError}</p> : null}
+                  <p className="text-muted">نام و دسته همیشه قابل تغییر است؛ واحد پایه فقط قبل از اولین خرید و ورود به دستور پخت.</p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={saveEdit}
+                      disabled={editSaving}
+                      className="rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-60"
+                    >
+                      {editSaving ? "در حال ذخیره…" : "ذخیره مشخصات"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setEditingId(null); setEditError(""); }}
+                      className="rounded-lg border border-border bg-surface px-3 py-1.5 text-muted hover:text-foreground"
+                    >
+                      انصراف
+                    </button>
+                  </div>
+                </div>
+              ) : null}
               <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
                 <label className="rounded-md border border-primary/30 bg-primary-soft/40 px-1.5 py-1"><span className="mb-1 block font-medium">مبلغ کل قلم (تومان)</span>
                   <input
@@ -428,6 +529,9 @@ export function PurchaseForm({
   return (
     <form ref={formRef} action={createPurchaseAction} className="grid gap-4 lg:grid-cols-[1fr_360px]">
       <input type="hidden" name="items" value={JSON.stringify(payload)} />
+      <datalist id="purchase-ingredient-categories">
+        {categories.map((c) => <option key={c} value={c} />)}
+      </datalist>
       <div className="space-y-3">
         <div className="grid gap-2 sm:grid-cols-3">
           <JalaliDateInput
@@ -473,9 +577,6 @@ export function PurchaseForm({
                 <label className="text-[11px]"><span className="mb-1 block">دسته‌بندی</span>
                   <input list="purchase-ingredient-categories" value={quick.category} onChange={(e) => setQuick((c) => ({ ...c, category: e.target.value }))} placeholder="مثلاً لبنیات" className={inputCls} />
                 </label>
-                <datalist id="purchase-ingredient-categories">
-                  {categories.map((c) => <option key={c} value={c} />)}
-                </datalist>
                 <label className="text-[11px]"><span className="mb-1 block">واحد پایه</span>
                   <select value={quick.unit} onChange={(e) => setQuick((c) => ({ ...c, unit: e.target.value as BaseUnit }))} className={inputCls}>
                     <option value="g">گرم</option>

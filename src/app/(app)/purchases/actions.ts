@@ -294,6 +294,51 @@ export async function deletePurchaseReturnAction(formData: FormData): Promise<vo
   redirect("/purchases?status=return-deleted");
 }
 
+/**
+ * ویرایش سریع مشخصات یک ماده اولیه از داخل سبد خرید (مدیر و کارمند).
+ * نام/دسته/واحد پایه در پایگاه داده اعتبارسنجی می‌شود؛ تغییر واحد پایه
+ * فقط وقتی مجاز است که ماده هنوز موجودی یا دستور پخت نداشته باشد.
+ */
+export async function quickUpdateIngredientAction(payload: {
+  id: string;
+  name: string;
+  category?: string;
+  unit: string;
+}): Promise<
+  | { ok: true; ingredient: { id: string; name: string; unit: "g" | "ml" | "unit"; category: string } }
+  | { ok: false; error: string }
+> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "نشست شما منقضی شده است؛ دوباره وارد شوید." };
+  const id = String(payload?.id ?? "");
+  const name = String(payload?.name ?? "").trim().slice(0, 80);
+  const unit = String(payload?.unit ?? "");
+  const category = String(payload?.category ?? "").trim().slice(0, 40);
+  if (!isUuid(id)) return { ok: false, error: "ماده اولیه انتخابی معتبر نیست." };
+  if (name.length < 2) return { ok: false, error: "نام قلم را وارد کنید (حداقل ۲ حرف)." };
+  if (!["g", "ml", "unit"].includes(unit)) return { ok: false, error: "واحد پایه را انتخاب کنید." };
+
+  const supabase = await getServerClient();
+  const { error } = await supabase.rpc("quick_update_ingredient", {
+    p_id: id,
+    p_name: name,
+    p_category: category || null,
+    p_unit: unit,
+  });
+  if (error) {
+    const message = error.message || "";
+    if (/تکراری/i.test(message)) return { ok: false, error: "ماده اولیه‌ای با همین نام قبلاً ثبت شده است." };
+    if (/واحد پایه فقط/i.test(message) || /دستور پخت/i.test(message)) return { ok: false, error: message };
+    if (/یافت نشد/i.test(message)) return { ok: false, error: "ماده اولیه پیدا نشد؛ صفحه را تازه کنید." };
+    return { ok: false, error: friendlyError(message, "ویرایش ماده اولیه ناموفق بود.") };
+  }
+  revalidatePath("/purchases");
+  revalidatePath("/ingredients");
+  revalidatePath("/inventory");
+  revalidatePath("/recipes");
+  return { ok: true, ingredient: { id, name, unit: unit as "g" | "ml" | "unit", category: category || "عمومی" } };
+}
+
 /** برگشت از خرید و اصلاح فاکتور (فقط مدیر) — اتمیک در پایگاه داده */
 export async function returnPurchaseItemAction(formData: FormData): Promise<void> {
   const user = await getCurrentUser();

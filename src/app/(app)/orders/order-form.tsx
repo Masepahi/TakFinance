@@ -36,7 +36,7 @@ export function OrderForm({ products, categories, methods, tables, topSellers }:
   const [discountReason, setDiscountReason] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [editingKey, setEditingKey] = useState<string | null>(null);
-  const [payMode, setPayMode] = useState<"cash" | "card" | "transfer" | "split">("cash");
+  const [payMode, setPayMode] = useState<"cash" | "card" | "transfer" | "split" | null>(null);
   const [splitAmounts, setSplitAmounts] = useState<Record<string, string>>({});
   const [splitEnabled, setSplitEnabled] = useState(false);
   const [splitPeople, setSplitPeople] = useState("2");
@@ -113,7 +113,11 @@ export function OrderForm({ products, categories, methods, tables, topSellers }:
     if (cart.length === 0) { setError("سبد سفارش خالی است؛ روی محصولات بزنید."); return; }
     if (type === "dine_in" && !tableNo) { setError("برای سفارش حضوری، میز را انتخاب کنید."); return; }
     if (discountCalc.error) { setError(discountCalc.error); return; }
-    const plan = resolvePayments({ mode: payMode, total, methods, splitAmounts });
+    // روش پرداخت نباید از قبل انتخاب شده باشد؛ عدم انتخاب = خطا
+    if (total > 0 && !payMode) { setError("روش پرداخت را انتخاب کنید."); return; }
+    const plan = payMode
+      ? resolvePayments({ mode: payMode, total, methods, splitAmounts })
+      : { payments: [] as Array<{ method_id: string; amount: number }>, error: undefined as string | undefined };
     if (plan.error) { setError(plan.error); return; }
     if (total > 0 && plan.payments.length === 0) { setError("روش پرداخت را انتخاب کنید."); return; }
 
@@ -163,7 +167,7 @@ export function OrderForm({ products, categories, methods, tables, topSellers }:
     setDiscountMode("amount");
     setDiscountValue("");
     setDiscountReason("");
-    setPayMode("cash");
+    setPayMode(null);
     setSplitAmounts({});
     setSplitEnabled(false);
     setSplitPeople("2");
@@ -272,7 +276,9 @@ export function OrderForm({ products, categories, methods, tables, topSellers }:
             <button key={mode} type="button" onClick={() => setPayMode(mode)} className={`rounded-lg border px-2 py-2 text-xs font-medium ${payMode === mode ? "border-primary bg-primary-soft text-primary" : "border-border bg-surface text-muted hover:text-foreground"}`}>{label}</button>
           ))}
         </div>
-        {payMode === "split" ? (
+        {payMode === null ? (
+          <p className="text-[11px] font-medium text-warning">روش پرداخت را انتخاب کنید.</p>
+        ) : payMode === "split" ? (
           <div className="space-y-1.5">
             {methods.map((m) => (
               <div key={m.id} className="grid grid-cols-[1fr_1.2fr] items-center gap-2">
