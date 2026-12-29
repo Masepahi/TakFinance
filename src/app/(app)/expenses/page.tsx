@@ -1,13 +1,19 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { Loader2, PieChart, Receipt, Search, Wallet } from "lucide-react";
+import { PieChart, Receipt, Search, Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { ConfirmActionForm } from "@/components/ui/confirm-submit";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
+import { KpiCard } from "@/components/ui/kpi-card";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { SortableTable } from "@/components/ui/sortable-table";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { PageHeader } from "@/components/ui/page-header";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatJalali } from "@/lib/date/jalali";
 import { tehranMonthStartKey, tehranTodayKey } from "@/lib/date/range";
@@ -17,20 +23,11 @@ import {
   expenseCategoryLabel,
 } from "@/lib/expenses/categories";
 import { getAdminClient } from "@/lib/supabase/admin";
-import { deleteExpenseAction, updateExpenseAction } from "./actions";
+import { ExpenseDeleteForm } from "./expense-delete-form";
+import { ExpenseEditRow } from "./expense-edit-row";
 import { ExpenseForm } from "./expense-form";
 
 export const metadata = { title: "هزینه‌ها" };
-
-const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
-const btnSecondary = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:border-border-strong";
-const btnTiny = "rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground";
-
-const MESSAGES: Record<string, { ok: boolean; text: string }> = {
-  created: { ok: true, text: "هزینه ثبت شد." },
-  updated: { ok: true, text: "هزینه ویرایش شد؛ گزارش‌ها به‌روز شدند." },
-  deleted: { ok: true, text: "هزینه حذف شد؛ تاریخچه آن در Audit Log باقی مانده است." },
-};
 
 interface ExpenseRow {
   id: string; title: string | null; category_id: string; amount: number;
@@ -55,7 +52,7 @@ export default function ExpensesPage({ searchParams }: PageProps<"/expenses">) {
         title="هزینه‌ها"
         description="ثبت، ویرایش و حذف هزینه‌های ثابت و متغیر؛ خریدهای همان دوره همین‌جا قابل پیگیری‌اند"
       />
-      <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری…</div>}>
+      <Suspense fallback={<SuspenseLoader />}>
         <Content searchParams={searchParams} />
       </Suspense>
     </>
@@ -65,13 +62,6 @@ export default function ExpensesPage({ searchParams }: PageProps<"/expenses">) {
 async function Content({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdminPage();
   const params = await searchParams;
-  const statusKey = typeof params.status === "string" ? params.status : "";
-  const errorMsg = typeof params.error === "string" ? params.error : "";
-  const status = errorMsg
-    ? { ok: false, text: errorMsg }
-    : statusKey
-      ? MESSAGES[statusKey] ?? null
-      : null;
 
   const today = tehranTodayKey();
   const monthStart = tehranMonthStartKey();
@@ -126,15 +116,11 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
   return (
     <div className="space-y-4">
-      {status ? (
-        <div className={`rounded-lg border px-3 py-2.5 text-sm ${status.ok ? "border-success/20 bg-success-soft text-success" : "border-danger/20 bg-danger-soft text-danger"}`}>{status.text}</div>
-      ) : null}
-
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card><CardBody><p className="text-xs text-muted">جمع هزینه‌های فیلترشده</p><p className="mt-1 text-lg font-bold">{formatToman(total)}</p></CardBody></Card>
-        <Card><CardBody><p className="text-xs text-muted">هزینه ثابت</p><p className="mt-1 text-lg font-bold">{formatToman(fixed)}</p></CardBody></Card>
-        <Card><CardBody><p className="text-xs text-muted">هزینه متغیر</p><p className="mt-1 text-lg font-bold">{formatToman(variable)}</p></CardBody></Card>
-        <Card><CardBody><p className="text-xs text-muted">خریدهای همین دوره (جریان نقدی)</p><p className="mt-1 text-lg font-bold">{formatToman(purchasesTotal)}</p></CardBody></Card>
+        <KpiCard label="جمع هزینه‌های فیلترشده" value={formatToman(total)} tone="brand" />
+        <KpiCard label="هزینه ثابت" value={formatToman(fixed)} />
+        <KpiCard label="هزینه متغیر" value={formatToman(variable)} />
+        <KpiCard label="خریدهای همین دوره (جریان نقدی)" value={formatToman(purchasesTotal)} tone="info" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -149,12 +135,13 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           <Card>
             <CardHeader title="جست‌وجو و فیلتر" description="بازه تاریخ شمسی، دسته‌بندی و عنوان" actions={<Search className="h-4 w-4 text-muted" />} />
             <CardBody>
+              {/* فرم فیلتر GET است تا بازه (?from/to/q/cat) در آدرس بماند و قابل اشتراک باشد */}
               <form method="get" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
                 <JalaliDateInput name="from" defaultValue={fromKey} label="از تاریخ" />
                 <JalaliDateInput name="to" defaultValue={toKey} label="تا تاریخ" />
-                <label className="block text-xs">
-                  <span className="mb-1 block font-medium">دسته‌بندی</span>
-                  <select name="cat" defaultValue={catCode} className={inputCls}>
+                <div className="text-xs">
+                  <Label htmlFor="expense-filter-cat" className="mb-1 block">دسته‌بندی</Label>
+                  <NativeSelect id="expense-filter-cat" name="cat" defaultValue={catCode} className="w-full">
                     <option value="">همه دسته‌ها</option>
                     <optgroup label={EXPENSE_KIND_LABELS.fixed}>
                       {fixedCats.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
@@ -162,16 +149,18 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                     <optgroup label={EXPENSE_KIND_LABELS.variable}>
                       {variableCats.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
                     </optgroup>
-                  </select>
-                </label>
-                <label className="block text-xs">
-                  <span className="mb-1 block font-medium">جست‌وجوی عنوان</span>
-                  <input name="q" defaultValue={query} placeholder="مثلاً اجاره" className={inputCls} />
-                </label>
+                  </NativeSelect>
+                </div>
+                <div className="text-xs">
+                  <Label htmlFor="expense-filter-q" className="mb-1 block">جست‌وجوی عنوان</Label>
+                  <Input id="expense-filter-q" name="q" defaultValue={query} placeholder="مثلاً اجاره" />
+                </div>
                 <div className="flex items-end gap-2">
-                  <button className={btnSecondary}>اعمال فیلتر</button>
+                  <SubmitButton variant="outline" size="sm">اعمال فیلتر</SubmitButton>
                   {(query || catCode || fromKey !== monthStart || toKey !== today) ? (
-                    <Link href="/expenses" className={btnSecondary}>پاک‌سازی</Link>
+                    <Button asChild variant="outline" size="sm">
+                      <Link href="/expenses">پاک‌سازی</Link>
+                    </Button>
                   ) : null}
                 </div>
               </form>
@@ -181,7 +170,9 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           <Card>
             <CardHeader title="جمع هر دسته‌بندی" />
             <CardBody>
-              {categoryTotals.length === 0 ? <p className="text-xs text-muted">هزینه‌ای در این بازه ثبت نشده است.</p> : (
+              {categoryTotals.length === 0 ? (
+                <EmptyState>هزینه‌ای در این بازه ثبت نشده است.</EmptyState>
+              ) : (
                 <ul className="grid gap-1.5 sm:grid-cols-2">
                   {categoryTotals.map(({ cat, amount }) => (
                     <li key={cat?.id ?? "unknown"} className="flex items-center justify-between rounded border border-border bg-background px-2.5 py-1.5 text-xs">
@@ -238,42 +229,24 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                 <td key="desc" className="px-3 py-2.5 text-xs text-muted">{e.description ?? "—"}</td>,
                 <td key="actions" className="px-3 py-2.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <details>
-                      <summary className="cursor-pointer text-[11px] text-primary">ویرایش</summary>
-                      <form action={updateExpenseAction} className="mt-2 w-72 space-y-2 rounded-lg border border-border bg-background p-3">
-                        <input type="hidden" name="id" value={e.id} />
-                        <label className="block text-[11px]"><span className="mb-1 block">عنوان</span>
-                          <input name="title" defaultValue={e.title ?? ""} required maxLength={120} className={inputCls} />
-                        </label>
-                        <div className="grid grid-cols-2 gap-2">
-                          <label className="block text-[11px]"><span className="mb-1 block">مبلغ</span>
-                            <input name="amount" defaultValue={e.amount} dir="ltr" inputMode="decimal" required className={inputCls} />
-                          </label>
-                          <JalaliDateInput name="incurredDate" defaultValue={e.incurred_date} label="تاریخ" />
-                        </div>
-                        <label className="block text-[11px]"><span className="mb-1 block">دسته‌بندی</span>
-                          <select name="categoryCode" defaultValue={cat?.code ?? "other"} className={inputCls}>
-                            <optgroup label={EXPENSE_KIND_LABELS.fixed}>
-                              {fixedCats.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
-                            </optgroup>
-                            <optgroup label={EXPENSE_KIND_LABELS.variable}>
-                              {variableCats.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
-                            </optgroup>
-                          </select>
-                        </label>
-                        <label className="block text-[11px]"><span className="mb-1 block">توضیح</span>
-                          <input name="description" defaultValue={e.description ?? ""} maxLength={200} className={inputCls} />
-                        </label>
-                        <SubmitButton pendingText="در حال ذخیره…" className={btnTiny}>ذخیره تغییرات</SubmitButton>
-                      </form>
-                    </details>
-                    <ConfirmActionForm
-                      action={deleteExpenseAction}
-                      confirmMessage={`هزینه «${e.title ?? "بدون عنوان"}» حذف شود؟ این عملیات با تأیید نهایی انجام می‌شود و در Audit Log ثبت می‌ماند.`}
-                      fields={{ id: e.id }}
-                    >
-                      حذف
-                    </ConfirmActionForm>
+                    <ExpenseEditRow
+                      expense={{
+                        id: e.id,
+                        title: e.title,
+                        amount: Number(e.amount),
+                        incurred_date: e.incurred_date,
+                        description: e.description,
+                      }}
+                      categoryCode={cat?.code ?? "other"}
+                      fixedCats={fixedCats}
+                      variableCats={variableCats}
+                    />
+                    {/* حذف با تأیید در ExpenseDeleteForm انجام می‌شود؛ ConfirmActionForm مشترک
+                        فعلاً امضای اکشن‌های جدید ((prev, formData) => Promise<ActionState>) را
+                        نمی‌پذیرد (type prop: (formData) => void) و بسته‌شدن دیالوگش به ناوبری
+                        redirect وابسته است — تا گسترش آن در لایهٔ مشترک، معادل محلی با همان UX
+                        به‌کار می‌رود (یادداشت در گزارش مهاجرت). */}
+                    <ExpenseDeleteForm id={e.id} title={e.title} />
                   </div>
                 </td>,
               ],

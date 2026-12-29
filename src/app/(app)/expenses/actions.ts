@@ -1,16 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { actionError, actionSuccess, type ActionState } from "@/lib/action-state";
+import { requireAdminAction } from "@/lib/auth/action-guards";
 import { logAudit } from "@/lib/auth/audit";
-import { getCurrentUser } from "@/lib/auth/session";
 import { tehranTodayKey } from "@/lib/date/range";
+import { friendlyError } from "@/lib/errors";
 import { formText, isUuid, parseNumberInput } from "@/lib/format/parse";
 import { getServerClient } from "@/lib/supabase/server";
-
-function fail(message: string): never {
-  redirect("/expenses?error=" + encodeURIComponent(message.slice(0, 200)));
-}
 
 function refresh() {
   revalidatePath("/expenses");
@@ -43,16 +40,17 @@ async function resolveCategoryId(code: string): Promise<string | null> {
   return data?.id ?? null;
 }
 
-export async function createExpenseAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function createExpenseAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await requireAdminAction();
   const { title, amount, date, categoryCode, description } = readExpenseForm(formData);
   const categoryId = await resolveCategoryId(categoryCode);
   if (!categoryId || !Number.isFinite(amount) || amount <= 0) {
-    fail("دسته و مبلغ هزینه را درست وارد کنید.");
+    return actionError("دسته و مبلغ هزینه را درست وارد کنید.");
   }
-  if (title.length < 2) fail("عنوان هزینه را وارد کنید (حداقل ۲ حرف).");
+  if (title.length < 2) return actionError("عنوان هزینه را وارد کنید (حداقل ۲ حرف).");
 
   const recurring = formData.get("isRecurring") === "on";
   const supabase = await getServerClient();
@@ -70,7 +68,9 @@ export async function createExpenseAction(formData: FormData): Promise<void> {
     })
     .select("id")
     .single();
-  if (error) fail("ثبت هزینه ناموفق بود؛ دوباره تلاش کنید.");
+  if (error) {
+    return actionError(friendlyError(error.message, "ثبت هزینه ناموفق بود؛ دوباره تلاش کنید."));
+  }
   await logAudit({
     action: "create",
     entityType: "expense",
@@ -78,21 +78,22 @@ export async function createExpenseAction(formData: FormData): Promise<void> {
     after: { title, amount, category_id: categoryId, incurred_date: date },
   });
   refresh();
-  redirect("/expenses?status=created");
+  return actionSuccess("هزینه ثبت شد.");
 }
 
-export async function updateExpenseAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function updateExpenseAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdminAction();
   const id = formText(formData, "id", 40);
-  if (!isUuid(id)) fail("هزینه انتخابی معتبر نیست.");
+  if (!isUuid(id)) return actionError("هزینه انتخابی معتبر نیست.");
   const { title, amount, date, categoryCode, description } = readExpenseForm(formData);
   const categoryId = await resolveCategoryId(categoryCode);
   if (!categoryId || !Number.isFinite(amount) || amount <= 0) {
-    fail("دسته و مبلغ هزینه را درست وارد کنید.");
+    return actionError("دسته و مبلغ هزینه را درست وارد کنید.");
   }
-  if (title.length < 2) fail("عنوان هزینه را وارد کنید (حداقل ۲ حرف).");
+  if (title.length < 2) return actionError("عنوان هزینه را وارد کنید (حداقل ۲ حرف).");
 
   const supabase = await getServerClient();
   const { data: before } = await supabase
@@ -100,7 +101,7 @@ export async function updateExpenseAction(formData: FormData): Promise<void> {
     .select("title, amount, category_id, incurred_date, description")
     .eq("id", id)
     .maybeSingle();
-  if (!before) fail("هزینه انتخابی پیدا نشد.");
+  if (!before) return actionError("هزینه انتخابی پیدا نشد.");
   const { error } = await supabase
     .from("expenses")
     .update({
@@ -111,7 +112,9 @@ export async function updateExpenseAction(formData: FormData): Promise<void> {
       description: description || null,
     })
     .eq("id", id);
-  if (error) fail("ویرایش هزینه ناموفق بود.");
+  if (error) {
+    return actionError(friendlyError(error.message, "ویرایش هزینه ناموفق بود."));
+  }
   await logAudit({
     action: "update",
     entityType: "expense",
@@ -120,16 +123,17 @@ export async function updateExpenseAction(formData: FormData): Promise<void> {
     after: { title, amount, category_id: categoryId, incurred_date: date, description: description || null },
   });
   refresh();
-  redirect("/expenses?status=updated");
+  return actionSuccess("هزینه ویرایش شد؛ گزارش‌ها به‌روز شدند.");
 }
 
 /** حذف هزینه — با ثبت کامل قبل/بعد در Audit Log (تاریخچه ممیزی حفظ می‌شود) */
-export async function deleteExpenseAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function deleteExpenseAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdminAction();
   const id = formText(formData, "id", 40);
-  if (!isUuid(id)) fail("هزینه انتخابی معتبر نیست.");
+  if (!isUuid(id)) return actionError("هزینه انتخابی معتبر نیست.");
 
   const supabase = await getServerClient();
   const { data: before } = await supabase
@@ -137,9 +141,11 @@ export async function deleteExpenseAction(formData: FormData): Promise<void> {
     .select("title, amount, category_id, incurred_date, description")
     .eq("id", id)
     .maybeSingle();
-  if (!before) fail("هزینه انتخابی پیدا نشد.");
+  if (!before) return actionError("هزینه انتخابی پیدا نشد.");
   const { error } = await supabase.from("expenses").delete().eq("id", id);
-  if (error) fail("حذف هزینه ناموفق بود.");
+  if (error) {
+    return actionError(friendlyError(error.message, "حذف هزینه ناموفق بود."));
+  }
   await logAudit({
     action: "delete",
     entityType: "expense",
@@ -148,5 +154,5 @@ export async function deleteExpenseAction(formData: FormData): Promise<void> {
     after: null,
   });
   refresh();
-  redirect("/expenses?status=deleted");
+  return actionSuccess("هزینه حذف شد؛ تاریخچه آن در Audit Log باقی مانده است.");
 }

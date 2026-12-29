@@ -6,6 +6,8 @@ import { Boxes, Wheat } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { SortableTable } from "@/components/ui/sortable-table";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 
@@ -71,19 +73,20 @@ export function InventoryList({ rows }: { rows: InventoryListRow[] }) {
             placeholder="مثلاً شیر، شکر، قهوه…"
             className="min-w-[220px] flex-1 pb-5"
           />
-          <label className="block text-xs">
-            <span className="mb-1 block font-medium text-foreground">دسته‌بندی</span>
-            <select
+          <div className="text-xs">
+            <Label htmlFor="inventory-category" className="mb-1 block">دسته‌بندی</Label>
+            <NativeSelect
+              id="inventory-category"
+              className="w-full"
               value={category}
               onChange={(event) => setCategory(event.target.value)}
-              className="w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
             >
               <option value="all">همه دسته‌ها</option>
               {categories.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
-            </select>
-          </label>
+            </NativeSelect>
+          </div>
           <Link href="/ingredients" className="mt-6 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
             <Wheat className="h-3.5 w-3.5" /> مدیریت مشخصات
           </Link>

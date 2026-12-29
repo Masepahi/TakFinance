@@ -1,11 +1,13 @@
 import { Suspense } from "react";
-import { Loader2, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
+import { SortableTable } from "@/components/ui/sortable-table";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatJalali } from "@/lib/date/jalali";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
-import { SortableTable } from "@/components/ui/sortable-table";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { WasteForm, type WasteIngredient } from "./waste-form";
 
@@ -17,30 +19,20 @@ const CATS: Array<{ code: string; label: string }> = [
 ];
 const CAT_LABEL: Record<string, string> = Object.fromEntries(CATS.map((c) => [c.code, c.label]));
 const UNIT: Record<string, string> = { g: "گرم", ml: "میلی‌لیتر", unit: "عدد" };
-const STATUS_MESSAGES: Record<string, { ok: boolean; text: string }> = {
-  created: { ok: true, text: "ضایعات ماده اولیه ثبت شد و از موجودی کسر گردید." },
-  "created-product": { ok: true, text: "ضایعات محصول ثبت شد (هزینه بر اساس بهای تمام‌شده؛ بدون تغییر موجودی انبار)." },
-};
 
-export default function WastePage({ searchParams }: PageProps<"/waste">) {
+export default function WastePage() {
   return (
     <>
       <PageHeader title="ضایعات و اصلاح موجودی" description="ثبت ضایعات با کسر خودکار موجودی، هزینه تخمینی و گزارش پرت" />
-      <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری…</div>}>
-        <Content searchParams={searchParams} />
+      <Suspense fallback={<SuspenseLoader />}>
+        <Content />
       </Suspense>
     </>
   );
 }
 
-async function Content({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function Content() {
   await requireAdminPage();
-  const params = await searchParams;
-  const errorMsg = typeof params.error === "string" ? params.error : "";
-  const statusKey = typeof params.status === "string" ? params.status : "";
-  const status = errorMsg
-    ? { ok: false, text: errorMsg }
-    : STATUS_MESSAGES[statusKey] ?? null;
   const db = getAdminClient();
 
   const [ingRes, prodRes] = await Promise.all([
@@ -90,9 +82,6 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
   return (
     <div className="space-y-4">
-      {status ? (
-        <div className={`rounded-lg border px-3 py-2.5 text-sm ${status.ok ? "border-success/20 bg-success-soft text-success" : "border-danger/20 bg-danger-soft text-danger"}`}>{status.text}</div>
-      ) : null}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader title="ثبت ضایعات" description="مواد اولیه با کسر خودکار موجودی؛ محصولات فروشی فقط با ثبت هزینه." actions={<Trash2 className="h-4 w-4 text-muted" />} />
@@ -104,7 +93,9 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           <CardHeader title="جمع هزینه ضایعات" description="بر اساس ۸۰ رکورد اخیر" />
           <CardBody className="space-y-2 text-sm">
             <p className="text-lg font-bold">{formatToman(totalCost)}</p>
-            {byCat.length === 0 ? <p className="text-xs text-muted">ضایعاتی ثبت نشده است.</p> : (
+            {byCat.length === 0 ? (
+              <EmptyState>ضایعاتی ثبت نشده است.</EmptyState>
+            ) : (
               <ul className="space-y-1 text-xs">{byCat.map((c) => <li key={c.code} className="flex justify-between rounded border border-border bg-background px-2 py-1.5"><span>{c.label}</span><span>{formatToman(c.total)}</span></li>)}</ul>
             )}
             <p className="text-[11px] text-muted">مقایسه مصرف نظری و واقعی در صفحه «گزارش‌ها و تحلیل فروش» نمایش داده می‌شود.</p>

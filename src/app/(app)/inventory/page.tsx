@@ -1,12 +1,15 @@
 import { Suspense } from "react";
-import { Loader2, History, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { History, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { KpiCard } from "@/components/ui/kpi-card";
 import { PageHeader } from "@/components/ui/page-header";
+import { SortableTable } from "@/components/ui/sortable-table";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatJalali } from "@/lib/date/jalali";
 import { tehranTodayKey } from "@/lib/date/range";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
-import { SortableTable } from "@/components/ui/sortable-table";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { AdjustForm } from "./adjust-form";
 import { InventoryList, type InventoryListRow } from "./inventory-list";
@@ -14,39 +17,27 @@ import { InventoryList, type InventoryListRow } from "./inventory-list";
 export const metadata = { title: "انبار" };
 
 const MOVE_LABELS: Record<string, string> = { purchase: "خرید", usage: "مصرف", waste: "ضایعات", adjustment: "اصلاح", return: "برگشت" };
-const MESSAGES: Record<string, { ok: boolean; text: string }> = {
-  adjusted: { ok: true, text: "موجودی اصلاح شد و در تاریخچه انبار ثبت گردید." },
-};
 
 interface IngredientRow { id: string; name: string; unit: string; category: string | null; average_cost: number; low_stock_threshold: number; is_active: boolean; }
 interface InvItemRow { ingredient_id: string; packaging_type: string; quantity: number; expiry_date: string | null; }
 interface MovementRow { id: string; ingredient_id: string; movement_type: string; quantity: number; unit_cost: number; reason: string | null; occurred_at: string; }
 
-export default function InventoryPage({ searchParams }: PageProps<"/inventory">) {
+export default function InventoryPage() {
   return (
     <>
       <PageHeader
         title="انبار"
         description="فهرست موجودی بر اساس واحد پایه هر ماده، اصلاح موجودی با تاریخ شمسی و تاریخچه حرکت‌ها"
       />
-      <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری…</div>}>
-        <Content searchParams={searchParams} />
+      <Suspense fallback={<SuspenseLoader />}>
+        <Content />
       </Suspense>
     </>
   );
 }
 
-async function Content({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function Content() {
   await requireAdminPage();
-  const params = await searchParams;
-  const statusKey = typeof params.status === "string" ? params.status : "";
-  const errorMsg = typeof params.error === "string" ? params.error : "";
-  const status = errorMsg
-    ? { ok: false, text: errorMsg }
-    : statusKey
-      ? MESSAGES[statusKey] ?? null
-      : null;
-
   const db = getAdminClient();
   // سازگاری با محیطی که هنوز مهاجرت دسته‌بندی را اجرا نکرده است
   let ingredientRows: IngredientRow[] = [];
@@ -95,15 +86,19 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
   return (
     <div className="space-y-4">
-      {status ? (
-        <div className={`rounded-lg border px-3 py-2.5 text-sm ${status.ok ? "border-success/20 bg-success-soft text-success" : "border-danger/20 bg-danger-soft text-danger"}`}>{status.text}</div>
-      ) : null}
-
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card><CardBody><p className="text-xs text-muted">ارزش کل موجودی انبار</p><p className="mt-1 text-lg font-bold">{formatToman(totalValue)}</p></CardBody></Card>
-        <Card><CardBody><p className="text-xs text-muted">زیر حد هشدار</p><p className={`mt-1 text-lg font-bold ${lowStock.length > 0 ? "text-warning" : ""}`}>{formatNumber(lowStock.length)} ماده</p></CardBody></Card>
-        <Card><CardBody><p className="text-xs text-muted">ناموجود</p><p className={`mt-1 text-lg font-bold ${outOfStock.length > 0 ? "text-danger" : ""}`}>{formatNumber(outOfStock.length)} ماده</p></CardBody></Card>
-        <Card><CardBody><p className="text-xs text-muted">مواد اولیه فعال</p><p className="mt-1 text-lg font-bold">{formatNumber(activeRows.length)}</p></CardBody></Card>
+        <KpiCard label="ارزش کل موجودی انبار" value={formatToman(totalValue)} tone="brand" />
+        <KpiCard
+          label="زیر حد هشدار"
+          value={`${formatNumber(lowStock.length)} ماده`}
+          tone={lowStock.length > 0 ? "warning" : "neutral"}
+        />
+        <KpiCard
+          label="ناموجود"
+          value={`${formatNumber(outOfStock.length)} ماده`}
+          tone={outOfStock.length > 0 ? "danger" : "neutral"}
+        />
+        <KpiCard label="مواد اولیه فعال" value={formatNumber(activeRows.length)} tone="success" />
       </div>
 
       {lowStock.length > 0 || outOfStock.length > 0 ? (
@@ -127,7 +122,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           />
           <CardBody>
             {adjustIngredients.length === 0 ? (
-              <p className="text-sm text-muted">ابتدا از صفحه مواد اولیه یک ماده ثبت کنید.</p>
+              <EmptyState>ابتدا از صفحه مواد اولیه یک ماده ثبت کنید.</EmptyState>
             ) : (
               <AdjustForm ingredients={adjustIngredients} today={tehranTodayKey()} />
             )}
@@ -142,7 +137,9 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         <Card>
           <CardHeader title="اقلام نزدیک به انقضا" />
           <CardBody>
-            {expiring.length === 0 ? <p className="text-xs text-muted">تاریخ انقضایی ثبت نشده است.</p> : (
+            {expiring.length === 0 ? (
+              <EmptyState>تاریخ انقضایی ثبت نشده است.</EmptyState>
+            ) : (
               <ul className="space-y-1.5 text-xs">
                 {expiring.map((x) => (
                   <li key={`${x.ingredient_id}-${x.expiry_date}`} className="flex justify-between gap-2 rounded border border-border bg-background px-2 py-1.5">
@@ -158,7 +155,9 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         <Card className="lg:col-span-2">
           <CardHeader title="تاریخچه حرکت‌های موجودی" description="خرید، مصرف سفارش، ضایعات، برگشت و اصلاح — با دلیل و تاریخ" actions={<History className="h-4 w-4 text-muted" />} />
           <CardBody>
-            {movements.length === 0 ? <p className="text-xs text-muted">حرکتی ثبت نشده است.</p> : (
+            {movements.length === 0 ? (
+              <EmptyState>حرکتی ثبت نشده است.</EmptyState>
+            ) : (
               <SortableTable
                 className="max-h-80"
                 tableClassName="w-full text-xs"
