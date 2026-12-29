@@ -26,7 +26,7 @@ const UNIT_LABELS: Record<string, string> = { g: "گرم", ml: "میلی‌لی�
 export default function RecipesPage({ searchParams }: PageProps<"/recipes">) {
   return (
     <>
-      <PageHeader title="دستور پخت و بهای تمام‌شده" description="ترکیب مواد اولیه هر محصول و محاسبه خودکار بهای تمام‌شده و حاشیه سود" />
+      <PageHeader title="دستور پخت و بهای تمام‌شده" />
       <Suspense fallback={<SuspenseLoader />}>
         <Content searchParams={searchParams} />
       </Suspense>

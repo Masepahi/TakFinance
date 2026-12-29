@@ -20,7 +20,7 @@ interface CategoryRow { id: string; name: string; description: string | null; is
 export default function CategoriesPage() {
   return (
     <>
-      <PageHeader title="دسته‌بندی‌ها" description="دسته‌بندی محصولات منو: افزودن، ویرایش، ترتیب نمایش و فعال/غیرفعال" />
+      <PageHeader title="دسته‌بندی‌ها" />
       <Suspense fallback={<SuspenseLoader />}>
         <Content />
       </Suspense>
@@ -55,7 +55,7 @@ async function Content() {
         </Card>
 
         <Card className="lg:col-span-2">
-          <CardHeader title={`دسته‌بندی‌های منو (${formatNumber(categories.length)})`} description="روی هر دسته برای ویرایش نام و توضیحات کلیک کنید" actions={<Tags className="h-4 w-4 text-muted" />} />
+          <CardHeader title={`دسته‌بندی‌های منو (${formatNumber(categories.length)})`} actions={<Tags className="h-4 w-4 text-muted" />} />
           <CardBody>
             <ul className="divide-y divide-border rounded-lg border border-border">
               {categories.length === 0 ? (

@@ -52,7 +52,6 @@ export default function FinancePage({ searchParams }: PageProps<"/finance">) {
     <>
       <PageHeader
         title="درآمد و گزارش مالی"
-        description="صورت درآمد و هزینه دوره + جریان نقدی خریدها؛ بدون دوباره‌شماری خرید به عنوان هزینه"
       />
       <Suspense fallback={<SuspenseLoader text="در حال بارگذاری…" />}>
         <Content searchParams={searchParams} />
@@ -121,7 +120,6 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         <Card>
           <CardHeader
             title={`خریدهای دوره (${formatNumber(purchases.length)})`}
-            description="تاریخ، مبلغ و جزئیات اقلام هر فاکتور"
             actions={<Link href="/purchases" className="text-xs font-medium text-primary hover:underline">ثبت خرید جدید</Link>}
           />
           <SortableTable

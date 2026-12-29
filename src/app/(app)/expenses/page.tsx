@@ -48,10 +48,7 @@ function ingredientName(embedded: EmbeddedIngredient): string | null {
 export default function ExpensesPage({ searchParams }: PageProps<"/expenses">) {
   return (
     <>
-      <PageHeader
-        title="هزینه‌ها"
-        description="ثبت، ویرایش و حذف هزینه‌های ثابت و متغیر؛ خریدهای همان دوره همین‌جا قابل پیگیری‌اند"
-      />
+      <PageHeader title="هزینه‌ها" />
       <Suspense fallback={<SuspenseLoader />}>
         <Content searchParams={searchParams} />
       </Suspense>
@@ -133,7 +130,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
         <div className="space-y-4 lg:col-span-2">
           <Card>
-            <CardHeader title="جست‌وجو و فیلتر" description="بازه تاریخ شمسی، دسته‌بندی و عنوان" actions={<Search className="h-4 w-4 text-muted" />} />
+            <CardHeader title="جست‌وجو و فیلتر" actions={<Search className="h-4 w-4 text-muted" />} />
             <CardBody>
               {/* فرم فیلتر GET است تا بازه (?from/to/q/cat) در آدرس بماند و قابل اشتراک باشد */}
               <form method="get" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
@@ -191,7 +188,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       </div>
 
       <Card>
-        <CardHeader title={`هزینه‌های ثبت‌شده (${formatNumber(exps.length)})`} description="بر اساس تاریخ تحقق هزینه؛ ویرایش و حذف با ثبت Audit" actions={<Receipt className="h-4 w-4 text-muted" />} />
+        <CardHeader title={`هزینه‌های ثبت‌شده (${formatNumber(exps.length)})`} actions={<Receipt className="h-4 w-4 text-muted" />} />
         <SortableTable
           tableClassName="w-full min-w-[720px] text-sm"
           rowClassName="border-b border-border align-top last:border-0"

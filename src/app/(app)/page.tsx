@@ -48,7 +48,7 @@ async function DashboardContent() {
 
   return (
     <>
-      <PageHeader title="داشبورد" description="نمای کلی فروش، خرید، سود و کمبودهای انبار کافه" />
+      <PageHeader title="داشبورد" />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <KpiCard label="فروش امروز (خالص)" value={formatToman(todayReport.netSales)} sub={`${formatNumber(todayReport.ordersCount)} سفارش`} />
@@ -60,13 +60,13 @@ async function DashboardContent() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="روند ۱۴ روز اخیر" description="فروش خالص و سود ناخالص روزانه" />
+          <CardHeader title="روند ۱۴ روز اخیر" />
           <CardBody><SalesTrendChart data={trendReport.daily} /></CardBody>
         </Card>
 
         <div className="space-y-4">
           <Card>
-            <CardHeader title="کمبودهای انبار" description="مواد زیر حد هشدار (کم‌موجودی‌ترین اول)" actions={<TriangleAlert className="h-4 w-4 text-muted" />} />
+            <CardHeader title="کمبودهای انبار" actions={<TriangleAlert className="h-4 w-4 text-muted" />} />
             <CardBody className="space-y-1.5">
               {lowStockItems.length === 0 ? (
                 <p className="flex items-center gap-1.5 text-xs text-success"><CircleCheck className="h-4 w-4" /> موجودی همهٔ مواد بالای حد هشدار است.</p>

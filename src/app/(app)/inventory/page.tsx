@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { History, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { History } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
@@ -11,8 +11,9 @@ import { formatJalali } from "@/lib/date/jalali";
 import { tehranTodayKey } from "@/lib/date/range";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { getAdminClient } from "@/lib/supabase/admin";
-import { AdjustForm } from "./adjust-form";
+import { AdjustCard } from "./adjust-card";
 import { InventoryList, type InventoryListRow } from "./inventory-list";
+import { LowStockBanner } from "./low-stock-banner";
 
 export const metadata = { title: "انبار" };
 
@@ -25,10 +26,7 @@ interface MovementRow { id: string; ingredient_id: string; movement_type: string
 export default function InventoryPage() {
   return (
     <>
-      <PageHeader
-        title="انبار"
-        description="فهرست موجودی بر اساس واحد پایه هر ماده، اصلاح موجودی با تاریخ شمسی و تاریخچه حرکت‌ها"
-      />
+      <PageHeader title="انبار" />
       <Suspense fallback={<SuspenseLoader />}>
         <Content />
       </Suspense>
@@ -101,39 +99,14 @@ async function Content() {
         <KpiCard label="مواد اولیه فعال" value={formatNumber(activeRows.length)} tone="success" />
       </div>
 
-      {lowStock.length > 0 || outOfStock.length > 0 ? (
-        <div className="flex flex-wrap items-start gap-2 rounded-lg border border-warning/30 bg-warning-soft px-3 py-2.5 text-xs leading-5 text-warning">
-          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>
-            {outOfStock.length > 0 ? `ناموجود: ${outOfStock.map((i) => i.name).join("، ")}. ` : ""}
-            {lowStock.length > 0 ? `زیر حد هشدار: ${lowStock.map((i) => i.name).join("، ")}.` : ""}
-          </span>
-        </div>
-      ) : null}
+      <LowStockBanner
+        outOfStock={outOfStock.map((i) => i.name)}
+        lowStock={lowStock.map((i) => i.name)}
+      />
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <InventoryList rows={listRows} />
+        <InventoryList rows={listRows} className="lg:col-span-2" />
 
-        <Card className="lg:col-span-2">
-          <CardHeader
-            title="اصلاح موجودی"
-            description="بر اساس مقدار واقعی به واحد پایه؛ مقدار نهایی پیش از ثبت نمایش داده می‌شود"
-            actions={<SlidersHorizontal className="h-4 w-4 text-muted" />}
-          />
-          <CardBody>
-            {adjustIngredients.length === 0 ? (
-              <EmptyState>ابتدا از صفحه مواد اولیه یک ماده ثبت کنید.</EmptyState>
-            ) : (
-              <AdjustForm ingredients={adjustIngredients} today={tehranTodayKey()} />
-            )}
-            <p className="mt-3 text-[11px] leading-5 text-muted">
-              نکته: وضعیت باز/بسته بسته‌بندی در مدیریت موجودی نقشی ندارد؛ همه مقادیر به واحد پایه (گرم، میلی‌لیتر، عدد) محاسبه می‌شوند. خرید با کیلوگرم/لیتر به‌صورت خودکار تبدیل می‌شود.
-            </p>
-          </CardBody>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader title="اقلام نزدیک به انقضا" />
           <CardBody>
@@ -151,9 +124,12 @@ async function Content() {
             )}
           </CardBody>
         </Card>
+      </div>
 
-        <Card className="lg:col-span-2">
-          <CardHeader title="تاریخچه حرکت‌های موجودی" description="خرید، مصرف سفارش، ضایعات، برگشت و اصلاح — با دلیل و تاریخ" actions={<History className="h-4 w-4 text-muted" />} />
+      <AdjustCard ingredients={adjustIngredients} today={tehranTodayKey()} />
+
+      <Card>
+        <CardHeader title="تاریخچه حرکت‌های موجودی" actions={<History className="h-4 w-4 text-muted" />} />
           <CardBody>
             {movements.length === 0 ? (
               <EmptyState>حرکتی ثبت نشده است.</EmptyState>
@@ -191,7 +167,6 @@ async function Content() {
             )}
           </CardBody>
         </Card>
-      </div>
     </div>
   );
 }

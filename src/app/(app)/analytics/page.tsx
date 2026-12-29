@@ -20,7 +20,7 @@ export const metadata = { title: "گزارش‌ها و تحلیل فروش" };
 export default function AnalyticsPage({ searchParams }: PageProps<"/analytics">) {
   return (
     <>
-      <PageHeader title="گزارش‌ها و تحلیل فروش" description="فروش، سود، محصولات، روش‌های پرداخت، ساعت‌های شلوغ، ضایعات و مصرف نظری/واقعی" />
+      <PageHeader title="گزارش‌ها و تحلیل فروش" />
       <Suspense fallback={<SuspenseLoader text="در حال محاسبه گزارش…" />}>
         <Content searchParams={searchParams} />
       </Suspense>
@@ -79,7 +79,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       ) : null}
 
       <Card>
-        <CardHeader title="روند فروش و سود روزانه" description="فروش خالص و سود ناخالص (فروش منهای بهای مواد و ضایعات) به تفکیک روز" />
+        <CardHeader title="روند فروش و سود روزانه" />
         <CardBody><SalesTrendChart data={r.daily} /></CardBody>
       </Card>
 
@@ -92,7 +92,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="عملکرد محصولات" description="فروش، بهای تمام‌شده، سود و حاشیه سود" />
+          <CardHeader title="عملکرد محصولات" />
           <SortableTable
             tableClassName="w-full min-w-[600px] text-sm"
             emptyMessage="فروشی در این بازه ثبت نشده است."
@@ -124,7 +124,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         </Card>
         <div className="space-y-4">
           <Card>
-            <CardHeader title="کم‌فروش‌ترین محصولات" description="کمترین درآمد در بازه" />
+            <CardHeader title="کم‌فروش‌ترین محصولات" />
             <CardBody>
               {least.length === 0 ? <EmptyState>داده‌ای برای نمایش نیست.</EmptyState> : (
                 <ul className="space-y-1 text-xs">{least.map((p) => <li key={p.productId ?? p.name} className="flex justify-between rounded border border-border bg-background px-2 py-1.5"><span>{p.name}</span><span>{formatToman(p.revenue)}</span></li>)}</ul>
@@ -149,7 +149,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       </div>
 
       <Card>
-        <CardHeader title="مصرف نظری در برابر مصرف واقعی" description="نظری: از روی دستور پخت فعلی و اقلام فروش‌رفته · واقعی: حرکت‌های مصرف و ضایعات ثبت‌شده در انبار" />
+        <CardHeader title="مصرف نظری در برابر مصرف واقعی" />
         <SortableTable
           tableClassName="w-full min-w-[560px] text-sm"
           emptyMessage="در این بازه مصرفی ثبت نشده است."

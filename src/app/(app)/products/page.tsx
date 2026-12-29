@@ -28,7 +28,7 @@ interface PriceHistRow { id: string; product_id: string; old_price: number | nul
 export default function ProductsPage({ searchParams }: PageProps<"/products">) {
   return (
     <>
-      <PageHeader title="محصولات و منو" description="مدیریت محصولات، دسته‌بندی، قیمت و حاشیه سود" />
+      <PageHeader title="محصولات و منو" />
       <Suspense fallback={<SuspenseLoader />}>
         <Content searchParams={searchParams} />
       </Suspense>
@@ -105,7 +105,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         </Card>
 
         <Card>
-          <CardHeader title="خلاصه و ابزارها" description="وضعیت منو در یک نگاه" />
+          <CardHeader title="خلاصه و ابزارها" />
           <CardBody className="space-y-3 text-sm">
             <div className="flex justify-between"><span className="text-muted">محصولات فعال</span><span className="font-semibold">{formatNumber(products.filter((p) => p.is_active).length)} از {formatNumber(products.length)}</span></div>
             <div className="flex justify-between"><span className="text-muted">محصولات کم‌حاشیه (زیر ۳۰٪)</span><span className={lowMarginCount > 0 ? "font-semibold text-danger" : "font-semibold"}>{formatNumber(lowMarginCount)}</span></div>
@@ -146,7 +146,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       </div>
 
       <Card>
-        <CardHeader title={`فهرست محصولات (${formatNumber(products.length)})`} description="قیمت، بهای تمام‌شده، حاشیه سود و ویرایش محصول" actions={<Layers className="h-4 w-4 text-muted" />} />
+        <CardHeader title={`فهرست محصولات (${formatNumber(products.length)})`} actions={<Layers className="h-4 w-4 text-muted" />} />
         <SortableTable
           tableClassName="w-full min-w-[760px] border-collapse text-sm"
           rowClassName="border-b border-border align-top last:border-0"

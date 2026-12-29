@@ -10,10 +10,7 @@ export const metadata = {
 export default function UsersPage() {
   return (
     <>
-      <PageHeader
-        title="کاربران و دسترسی‌ها"
-        description="مدیریت نقش‌ها و سطوح دسترسی تیم"
-      />
+      <PageHeader title="کاربران و دسترسی‌ها" />
 
       <Suspense fallback={<SuspenseLoader text="در حال بارگذاری فهرست کاربران…" />}>
         <UsersContent />

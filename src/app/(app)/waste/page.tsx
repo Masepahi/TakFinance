@@ -23,7 +23,7 @@ const UNIT: Record<string, string> = { g: "گرم", ml: "میلی‌لیتر", u
 export default function WastePage() {
   return (
     <>
-      <PageHeader title="ضایعات و اصلاح موجودی" description="ثبت ضایعات با کسر خودکار موجودی، هزینه تخمینی و گزارش پرت" />
+      <PageHeader title="ضایعات و اصلاح موجودی" />
       <Suspense fallback={<SuspenseLoader />}>
         <Content />
       </Suspense>
@@ -90,7 +90,7 @@ async function Content() {
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="جمع هزینه ضایعات" description="بر اساس ۸۰ رکورد اخیر" />
+          <CardHeader title="جمع هزینه ضایعات" />
           <CardBody className="space-y-2 text-sm">
             <p className="text-lg font-bold">{formatToman(totalCost)}</p>
             {byCat.length === 0 ? (
@@ -102,7 +102,7 @@ async function Content() {
           </CardBody>
         </Card>
         <Card>
-          <CardHeader title="راهنما" description="پرکاربردترین دسته‌ها" />
+          <CardHeader title="راهنما" />
           <CardBody className="text-xs leading-6 text-muted">
             <p>• فاسد/منقضی: مواد از دست‌رفته به دلیل نگهداری یا تاریخ مصرف.</p>
             <p>• اشتباه تهیه/ریختن: خطای باریستا در تهیه نوشیدنی.</p>

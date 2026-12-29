@@ -116,7 +116,6 @@ export function IngredientsList({
     <Card>
       <CardHeader
         title={`فهرست مواد اولیه (${formatNumber(visible.length)} از ${formatNumber(rows.length)})`}
-        description="جست‌وجو هنگام تایپ اعمال می‌شود؛ مقادیر موجودی از بخش انبار محاسبه می‌شود"
         actions={<Boxes className="h-4 w-4 text-muted" />}
       />
       <CardBody className="space-y-3">

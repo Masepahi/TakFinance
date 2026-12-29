@@ -22,7 +22,7 @@ export const metadata = { title: "مشاهده بایگانی پشتیبان" };
 export default function BackupArchivePage({ params }: PageProps<"/backups/[id]">) {
   return (
     <>
-      <PageHeader title="مشاهده بایگانی" description="گزارش‌ها و نمودارهای این پشتیبان بدون بازیابی یا تغییر داده زنده" badge={<Badge tone="brand">بایگانی</Badge>} />
+      <PageHeader title="مشاهده بایگانی" badge={<Badge tone="brand">بایگانی</Badge>} />
       <Suspense fallback={<SuspenseLoader text="در حال خواندن فایل بایگانی…" />}>
         <Content params={params} />
       </Suspense>
@@ -89,7 +89,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
       </Card>
 
       <Card>
-        <CardHeader title="بخش‌های موجود در بایگانی" description="تعداد رکوردهای هر بخش و امکان دانلود خروجی سازگار با اکسل" actions={<FileJson className="h-4 w-4 text-muted" />} />
+        <CardHeader title="بخش‌های موجود در بایگانی" actions={<FileJson className="h-4 w-4 text-muted" />} />
         <SortableTable
           tableClassName="w-full min-w-[520px] text-sm"
           emptyMessage="جدولی در این بایگانی وجود ندارد."

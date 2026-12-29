@@ -10,10 +10,7 @@ export const metadata = {
 export default function SettingsPage() {
   return (
     <>
-      <PageHeader
-        title="تنظیمات"
-        description="پیکربندی کافه، روش‌های پرداخت و واحدها"
-      />
+      <PageHeader title="تنظیمات" />
 
       <Suspense fallback={<SuspenseLoader text="در حال بارگذاری تنظیمات…" />}>
         <SettingsContent />

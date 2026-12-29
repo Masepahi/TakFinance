@@ -32,7 +32,7 @@ const STATUS_META: Record<string, { label: string; tone: BadgeTone }> = {
 export default function BackupsPage() {
   return (
     <>
-      <PageHeader title="پشتیبان‌گیری و بایگانی" description="تهیه نسخه پشتیبان از اطلاعات کافه، دانلود، بررسی سلامت و مشاهده گزارش‌های گذشته" />
+      <PageHeader title="پشتیبان‌گیری و بایگانی" />
       <Suspense fallback={<SuspenseLoader text="در حال بارگذاری پشتیبان‌ها…" />}>
         <Content />
       </Suspense>
@@ -55,7 +55,7 @@ async function Content() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
-          <CardHeader title="ساخت پشتیبان جدید" description="نسخه‌ای کامل از تمام اطلاعات کافه ساخته و به‌صورت امن نگهداری می‌شود." actions={<Database className="h-4 w-4 text-muted" />} />
+          <CardHeader title="ساخت پشتیبان جدید" actions={<Database className="h-4 w-4 text-muted" />} />
           <CardBody className="space-y-3">
             <ActionToastForm action={createBackupAction}>
               <SubmitButton pendingText="در حال ساخت…" variant="default" size="lg">
@@ -92,7 +92,7 @@ async function Content() {
       </div>
 
       <Card>
-        <CardHeader title={`فهرست پشتیبان‌ها (${formatNumber(backups.length)})`} description="دانلود فایل کامل، خروجی اکسل هر بخش، بررسی سلامت و حذف" />
+        <CardHeader title={`فهرست پشتیبان‌ها (${formatNumber(backups.length)})`} />
         <SortableTable
           tableClassName="w-full min-w-[860px] text-sm"
           rowClassName="border-b border-border align-top last:border-0"

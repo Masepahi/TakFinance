@@ -136,7 +136,8 @@ describe("کدهای وابسته — قرارداد رفتاری", () => {
     expect(adjust).toContain("مقدار نهایی پس از اصلاح");
     expect(adjust).toContain("JalaliDateInput");
     expect(adjust).toContain("موجودی نمی‌تواند منفی شود");
-    expect(page).toContain("AdjustForm");
+    // کارت اصلاح موجودی (Collapsible) فرم را در خود دارد
+    expect(page).toContain("AdjustCard");
     expect(page).toContain("occurred_at");
     // فیلدهای مبهم قبلی (نوع بسته/تعداد بسته/انقضا) از فرم اصلاح حذف شده‌اند
     expect(adjust).not.toContain("packagingType");

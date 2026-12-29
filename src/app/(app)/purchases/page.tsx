@@ -19,7 +19,7 @@ export const metadata = { title: "خرید" };
 export default function PurchasesPage() {
   return (
     <>
-      <PageHeader title="خرید" description="ثبت سریع فاکتور خرید، افزایش خودکار موجودی و به‌روزرسانی بهای مواد" />
+      <PageHeader title="خرید" />
       <Suspense fallback={<SuspenseLoader />}>
         <Content />
       </Suspense>

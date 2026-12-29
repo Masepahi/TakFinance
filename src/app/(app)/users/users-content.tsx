@@ -123,7 +123,7 @@ export async function UsersContent() {
       <Card>
         <CardHeader
           title={`فهرست کاربران (${profiles.length})`}
-          description="نقش‌ها و فعال بودن حساب‌ها را از اینجا مدیریت کنید. حذف کامل کاربر انجام نمی‌شود تا تاریخچه گزارش‌ها سالم بماند."
+          description="حذف کامل کاربر انجام نمی‌شود تا تاریخچه گزارش‌ها سالم بماند."
         />
         <SortableTable
           tableClassName="w-full min-w-[720px] border-collapse text-sm"

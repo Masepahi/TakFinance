@@ -18,7 +18,7 @@ export const metadata = { title: "تحلیل سر به سر" };
 export default function BreakEvenPage({ searchParams }: PageProps<"/break-even">) {
   return (
     <>
-      <PageHeader title="تحلیل سر به سر" description="نقطه سودآوری با روش حاشیه مشارکت و لحاظ آمیخته فروش" />
+      <PageHeader title="تحلیل سر به سر" />
       <Suspense fallback={<SuspenseLoader text="در حال محاسبه…" />}>
         <Content searchParams={searchParams} />
       </Suspense>
@@ -88,7 +88,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       </Card>
 
       <Card>
-        <CardHeader title="حاشیه مشارکت محصولات" description="قیمت فروش میانگین، بهای تمام‌شده میانگین و حاشیه هر قلم" />
+        <CardHeader title="حاشیه مشارکت محصولات" />
         <SortableTable
           tableClassName="w-full min-w-[560px] text-sm"
           emptyMessage="فروشی در این بازه ثبت نشده است."

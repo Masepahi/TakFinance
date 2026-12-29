@@ -19,10 +19,7 @@ interface PackRow { id: string; ingredient_id: string; label: string; base_quant
 export default function IngredientsPage() {
   return (
     <>
-      <PageHeader
-        title="مواد اولیه"
-        description="مدیریت مستقل مواد اولیه: نام، دسته‌بندی، واحد پایه، موجودی، میانگین قیمت خرید و حد هشدار"
-      />
+      <PageHeader title="مواد اولیه" />
       <Suspense fallback={<SuspenseLoader />}>
         <Content />
       </Suspense>

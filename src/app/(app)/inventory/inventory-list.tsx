@@ -2,13 +2,13 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Boxes, Wheat } from "lucide-react";
+import { Wheat } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
-import { SortableTable } from "@/components/ui/sortable-table";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 
 export interface InventoryListRow {
@@ -26,11 +26,17 @@ export interface InventoryListRow {
 const UNIT_LABELS: Record<string, string> = { g: "گرم", ml: "میلی‌لیتر", unit: "عدد" };
 
 /**
- * فهرست موجودی انبار با جست‌وجوی زنده (Debounce، بدون Enter و بدون Reload).
- * حجم داده (حدود ۱۶۰ ماده) کوچک است؛ فیلتر نام/دسته کاملاً سمت کلاینت و
- * بدون هیچ درخواست به Supabase انجام می‌شود.
+ * فهرست موجودی انبار به‌صورت ردیف‌های لیستی فشرده (بجای جدول) با جست‌وجوی
+ * زنده (Debounce، بدون Enter و بدون Reload). حجم داده (حدود ۱۶۰ ماده) کوچک است؛
+ * فیلتر نام/دسته کاملاً سمت کلاینت و بدون هیچ درخواست به Supabase انجام می‌شود.
  */
-export function InventoryList({ rows }: { rows: InventoryListRow[] }) {
+export function InventoryList({
+  rows,
+  className,
+}: {
+  rows: InventoryListRow[];
+  className?: string;
+}) {
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
@@ -52,32 +58,32 @@ export function InventoryList({ rows }: { rows: InventoryListRow[] }) {
     if (r.threshold > 0 && r.qty <= r.threshold) return <Badge tone="warning">کم‌موجودی</Badge>;
     return <Badge tone="success">مناسب</Badge>;
   };
-  const statusRank = (r: InventoryListRow) =>
-    !r.isActive ? 3 : r.qty <= 0 ? 2 : r.threshold > 0 && r.qty <= r.threshold ? 1 : 0;
 
   return (
-    <Card>
-      <CardHeader
-        title={`فهرست موجودی (${formatNumber(visible.length)} از ${formatNumber(rows.length)})`}
-        description="جست‌وجو هنگام تایپ اعمال می‌شود؛ بدون نیاز به Enter و بدون بازبارگذاری صفحه"
-        actions={<Boxes className="h-4 w-4 text-muted" />}
-      />
-      <CardBody className="space-y-3">
+    <Card className={className}>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+        <h2 className="text-sm font-semibold text-foreground">
+          فهرست موجودی ({formatNumber(visible.length)} از {formatNumber(rows.length)})
+        </h2>
+        <Link href="/ingredients" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+          <Wheat aria-hidden className="h-3.5 w-3.5" /> مدیریت مشخصات
+        </Link>
+      </div>
+      <div className="space-y-2 px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-start gap-2">
           <DebouncedSearchInput
             value={text}
             committed={query}
             onChange={setText}
             onCommit={setQuery}
-            label="جست‌وجوی نام ماده"
-            placeholder="مثلاً شیر، شکر، قهوه…"
+            placeholder="جست‌وجوی نام ماده…"
             className="min-w-[220px] flex-1 pb-5"
           />
           <div className="text-xs">
             <Label htmlFor="inventory-category" className="mb-1 block">دسته‌بندی</Label>
             <NativeSelect
               id="inventory-category"
-              className="w-full"
+              className="w-44"
               value={category}
               onChange={(event) => setCategory(event.target.value)}
             >
@@ -87,58 +93,61 @@ export function InventoryList({ rows }: { rows: InventoryListRow[] }) {
               ))}
             </NativeSelect>
           </div>
-          <Link href="/ingredients" className="mt-6 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
-            <Wheat className="h-3.5 w-3.5" /> مدیریت مشخصات
-          </Link>
         </div>
 
-        <SortableTable
-          className="max-h-[520px]"
-          tableClassName="w-full text-sm"
-          emptyMessage="هیچ ماده‌ای با این عبارت پیدا نشد."
-          headerCellClass="px-2 py-2 text-start font-medium"
-          columns={[
-            { key: "name", label: "ماده" },
-            { key: "qty", label: "موجودی" },
-            { key: "value", label: "ارزش" },
-            { key: "status", label: "وضعیت" },
-          ]}
-          rows={visible.map((r) => ({
-            key: r.id,
-            sort: { name: r.name, qty: r.qty, value: r.value, status: statusRank(r) },
-            cells: [
-              <td key="name" className="px-2 py-2">
-                <p className="text-sm font-medium">{r.name}</p>
-                <p className="text-[11px] text-muted">{r.category} · {formatToman(r.averageCost)}/{UNIT_LABELS[r.unit] ?? r.unit}</p>
-              </td>,
-              <td key="qty" className="whitespace-nowrap px-2 py-2 text-sm">
-                <span className={r.qty <= 0 ? "font-semibold text-danger" : r.threshold > 0 && r.qty <= r.threshold ? "font-semibold text-warning" : "font-semibold"}>
-                  {formatNumber(r.qty, { fractionDigits: 3 })}
-                </span>
-                <span className="text-[11px] text-muted"> {UNIT_LABELS[r.unit] ?? r.unit}</span>
-              </td>,
-              <td key="value" className="whitespace-nowrap px-2 py-2 text-xs text-muted">{formatToman(r.value)}</td>,
-              <td key="status" className="px-2 py-2">{statusBadge(r)}</td>,
-            ],
-          }))}
-        />
-        {visible.length === 0 && (query || category !== "all") ? (
-          <p className="text-center text-xs text-muted">
-            جست‌وجو/فیلتر فعلی نتیجه‌ای ندارد.{" "}
-            <button
-              type="button"
-              onClick={() => {
-                setText("");
-                setQuery("");
-                setCategory("all");
-              }}
-              className="text-primary underline hover:text-primary-hover"
-            >
-              پاک کردن جست‌وجو
-            </button>
-          </p>
-        ) : null}
-      </CardBody>
+        {visible.length === 0 ? (
+          <EmptyState>
+            {rows.length === 0 ? (
+              "ماده‌ای ثبت نشده است."
+            ) : (
+              <span className="flex flex-wrap items-center justify-center gap-1.5">
+                هیچ ماده‌ای با این عبارت پیدا نشد.{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setText("");
+                    setQuery("");
+                    setCategory("all");
+                  }}
+                  className="font-medium text-primary underline hover:text-primary-hover"
+                >
+                  پاک کردن جست‌وجو
+                </button>
+              </span>
+            )}
+          </EmptyState>
+        ) : (
+          <ul className="max-h-[480px] divide-y divide-border overflow-y-auto rounded-lg border border-border">
+            {visible.map((r) => {
+              const qtyTone =
+                !r.isActive
+                  ? "text-muted"
+                  : r.qty <= 0
+                    ? "text-danger"
+                    : r.threshold > 0 && r.qty <= r.threshold
+                      ? "text-warning"
+                      : "text-foreground";
+              return (
+                <li key={r.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground">{r.name}</p>
+                    <p className="truncate text-[11px] text-muted">
+                      {r.category} · {formatToman(r.averageCost)}/{UNIT_LABELS[r.unit] ?? r.unit}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2.5">
+                    <span className={`text-sm font-semibold tabular-nums ${qtyTone}`}>
+                      {formatNumber(r.qty, { fractionDigits: 3 })}
+                      <span className="text-[11px] font-normal text-muted"> {UNIT_LABELS[r.unit] ?? r.unit}</span>
+                    </span>
+                    {statusBadge(r)}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </Card>
   );
 }

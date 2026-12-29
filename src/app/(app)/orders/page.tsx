@@ -19,7 +19,7 @@ const TABLES = Array.from({ length: 14 }, (_, i) => String(i + 1));
 export default function OrdersPage() {
   return (
     <>
-      <PageHeader title="ثبت سفارش" description="صندوق فروش سریع: انتخاب محصول با یک کلیک، افزودنی‌ها، تخفیف و پرداخت" />
+      <PageHeader title="ثبت سفارش" />
       <Suspense fallback={<SuspenseLoader />}>
         <Content />
       </Suspense>
@@ -94,7 +94,7 @@ async function Content() {
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader title="صندوق فروش" description="روی دکمه محصولات کلیک کنید تا به سبد اضافه شود؛ ثبت نهایی موجودی مواد را کسر و مبالغ را به‌صورت قطعی ثبت می‌کند." />
+        <CardHeader title="صندوق فروش" />
         <CardBody>
           {orderProducts.length === 0 ? <p className="text-sm text-muted">هنوز محصول فعالی ثبت نشده است.</p> : (
             <OrderForm
@@ -110,7 +110,7 @@ async function Content() {
       </Card>
 
       <Card>
-        <CardHeader title={isAdmin ? `سفارش‌های اخیر (${formatNumber(orders.length)})` : "سفارش‌های شما"} description="جزئیات، پرداخت سفارش باز، لغو و ویرایش تخفیف" />
+        <CardHeader title={isAdmin ? `سفارش‌های اخیر (${formatNumber(orders.length)})` : "سفارش‌های شما"} />
         <CardBody className="space-y-2">
           {orders.length === 0 ? <p className="text-sm text-muted">سفارشی ثبت نشده است.</p> : null}
           {orders.map((o) => (

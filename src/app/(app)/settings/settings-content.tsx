@@ -90,7 +90,6 @@ export async function SettingsContent() {
       <Card>
         <CardHeader
           title="اطلاعات پایه کافه"
-          description="این اطلاعات در رابط کاربری، گزارش‌ها و پشتیبان‌گیری‌ها استفاده می‌شود."
         />
         <CardBody>
           <SettingsForm

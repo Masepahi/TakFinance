@@ -72,15 +72,12 @@ function HealthContent() {
     <>
       <PageHeader
         title="سلامت سیستم"
-        description="بررسی پیکربندی، اتصال و وضعیت اجرای برنامه"
-       
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader
             title="اطلاعات برنامه"
-            description="این بخش ثابت است و از تنظیمات ساخت خوانده می‌شود"
           />
           <CardBody>
             <dl className="space-y-2.5 text-sm">
@@ -100,7 +97,6 @@ function HealthContent() {
         <Card>
           <CardHeader
             title="بررسی‌های زنده"
-            description="در زمان درخواست اجرا می‌شود"
           />
           <CardBody>
             <Suspense fallback={<SuspenseLoader text="در حال بررسی وضعیت…" />}>
@@ -113,7 +109,6 @@ function HealthContent() {
       <Card className="mt-4">
         <CardHeader
           title="اگر چیزی پیکربندی نشده چه کنیم؟"
-          description="این مراحل فقط یک بار لازم است"
         />
         <CardBody>
           <ol className="space-y-2 text-sm text-muted">
