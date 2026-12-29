@@ -21,7 +21,7 @@ type LegacyAction = (formData: FormData) => void | Promise<void>;
 type StateAction = (prev: ActionState, formData: FormData) => Promise<ActionState>;
 
 /**
- * دکمهٔ «حذف/انجام با تأیید» روی AlertDialog — جایگزین window.confirm.
+ * دکمهٔ «حذف/انجام با تأیید» روی AlertDialog — جایگزین تأیید مرورگر.
  *
  * - هم اکشن‌های استاندارد `(prev, formData) => ActionState` و هم اکشن‌های
  *   قدیمی `(formData) => void` را می‌پذیرد (قدیمی‌ها با redirect بسته می‌شوند).

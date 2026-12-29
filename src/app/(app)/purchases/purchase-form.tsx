@@ -1,11 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ChevronDown, ChevronUp, Minus, Pencil, Plus, Search, ShoppingCart, Trash2, Wheat } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, useActionState, useSyncExternalStore } from "react";
+import { Pencil, Search, ShoppingCart, Trash2, Wheat } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { FormError } from "@/components/ui/form-error";
+import { Input } from "@/components/ui/input";
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { SubmitButton } from "@/components/ui/submit-button";
+import { CartPanel } from "@/components/pos/cart-panel";
+import { CategoryChips } from "@/components/pos/category-chips";
+import { ProductGrid } from "@/components/pos/product-grid";
+import { QtyStepper } from "@/components/pos/qty-stepper";
+import { initialActionState, type ActionState } from "@/lib/action-state";
+import { useActionToast } from "@/lib/client/action-toast";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { parseNumberInput } from "@/lib/format/parse";
-import { SubmitButton } from "@/components/ui/submit-button";
 import {
   addIngredientToCart,
   changeCartLineQuantity,
@@ -31,8 +41,6 @@ export interface PurchaseIngredient {
 }
 export interface PurchaseFormOption { id: string; name: string; }
 
-const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
-const btnTiny = "inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground";
 const UNIT_LABEL: Record<string, string> = { g: "گرم", kg: "کیلوگرم", ml: "میلی‌لیتر", L: "لیتر", unit: "عدد", pack: "بسته" };
 
 /** کلید ذخیره پیش‌نویس سبد خرید در sessionStorage (حفاظت از اطلاعات هنگام خطای سرور) */
@@ -55,8 +63,10 @@ interface RestoredPurchaseState extends PurchaseDraft {
 /**
  * خواندن پیش‌نویس از sessionStorage/آدرس — با کلید `location.search` کش می‌شود
  * تا هر بار رندر مقدار پایدار بدهد (شرط useSyncExternalStore) و با جابه‌جایی
- * آدرس (redirect سرور پس از خطا/موفقیت) دوباره خوانده شود. رندر سرور همیشه
- * null برمی‌گرداند تا هیدریشن با مقدار پیش‌فرض یکی باشد.
+ * آدرس دوباره خوانده شود. شاخهٔ `?status=created`/`?error=` برای سازگاری با
+ * لینک‌های قدیمی حفظ شده است؛ جریان جدید خطا/موفقیت را با ActionState می‌گیرد
+ * (بدون ناوبری) و پاک‌سازی/بازیابی فرم در همان کامپوننت انجام می‌شود.
+ * رندر سرور همیشه null برمی‌گرداند تا هیدریشن با مقدار پیش‌فرض یکی باشد.
  */
 let draftCacheKey: string | null = null;
 let draftCacheValue: RestoredPurchaseState | null = null;
@@ -97,6 +107,17 @@ function subscribePurchaseDraft(): () => void {
   };
 }
 
+/** پاک‌کردن پیش‌نویس (پس از ثبت موفق) + بی‌اعتبار کردن کش تا رندر بعدی null بخواند */
+function clearPurchaseDraft() {
+  try {
+    window.sessionStorage.removeItem(DRAFT_KEY);
+  } catch {
+    /* حالت خصوصی مرورگر */
+  }
+  draftCacheKey = null;
+  draftCacheValue = null;
+}
+
 export function PurchaseForm({
   ingredients,
   paymentMethods,
@@ -127,8 +148,6 @@ export function PurchaseForm({
   const [dateState, setPurchaseDateKey] = useState<string | null>(null);
   const purchaseDateKey = dateState ?? restored?.purchaseDateKey ?? today;
   const [errorState, setError] = useState("");
-  // خطای سرور (از آدرس) تا زمان خطای جدید/موفقیت نمایش داده می‌شود
-  const error = errorState || restored?.error || "";
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   // روش پرداخت: پیش‌فرض اولین روش فهرست (کارت‌خوان طبق ترتیب جدید)
   const [methodId, setMethodId] = useState(paymentMethods[0]?.id ?? "");
@@ -136,6 +155,31 @@ export function PurchaseForm({
   // شمارنده کلید ردیف‌های سبد (به‌جای Date.now تا رندر خالص بماند)
   const keyCounter = useRef(0);
   const nextLineKey = (prefix: string) => `${prefix}-${(keyCounter.current += 1)}`;
+
+  /**
+   * اکشن فرم ثبت خرید — پس از موفقیت، پیش‌نویس پاک و فرم POS به حالت اولیه
+   * برمی‌گردد (بدون ناوبری؛ با toast از useActionToast اطلاع داده می‌شود).
+   */
+  const submitPurchase = async (prev: ActionState, formData: FormData): Promise<ActionState> => {
+    const result = await createPurchaseAction(prev, formData);
+    if (result.success) {
+      clearPurchaseDraft();
+      setLines([]);
+      setShipping(null);
+      setDiscount(null);
+      setInvoiceNo(null);
+      setNote(null);
+      setPaymentNote(null);
+      setPurchaseDateKey(null);
+      setError("");
+      setMobileCartOpen(false);
+    }
+    return result;
+  };
+  const [actionState, formAction] = useActionState(submitPurchase, initialActionState);
+  useActionToast(actionState);
+  // خطای سرور (از آدرس/ActionState) تا زمان خطای جدید/موفقیت نمایش داده می‌شود
+  const error = errorState || restored?.error || actionState.error || "";
 
   // ذخیره پیش‌نویس در هر تغییر؛ با ثبت موفق (status=created) در readPurchaseDraft پاک می‌شود
   useEffect(() => {
@@ -275,7 +319,8 @@ export function PurchaseForm({
     return total !== null ? { ...line, line_total: String(total) } : line;
   };
 
-  const updateLine = (key: string, patch: Partial<PurchaseCartLine>) => {    const next = lines.map((l) => (l.key === key ? { ...l, ...patch } : l));
+  const updateLine = (key: string, patch: Partial<PurchaseCartLine>) => {
+    const next = lines.map((l) => (l.key === key ? { ...l, ...patch } : l));
     // با تغییر مقدار، مبلغ کل قلم از قیمت واحد بازمحاسبه می‌شود
     setLines(
       patch.quantity === undefined
@@ -386,7 +431,11 @@ export function PurchaseForm({
     formRef.current?.requestSubmit();
   };
 
-  const cartPanel: ReactNode = (
+  /**
+   * محتوای سبد — هم‌زمان در کارت چسبان دسکتاپ و شیت موبایل رندر می‌شود؛
+   * کنترل‌ها شناسه یکتا لازم ندارند (بدون Checkbox) و مقادیر هر دو نسخه یکی است.
+   */
+  const renderCartContent = () => (
     <div className="flex max-h-[78vh] flex-col gap-3 overflow-y-auto lg:max-h-[calc(100vh-9rem)]">
       <div className="space-y-1.5">
         {lines.length === 0 ? (
@@ -410,12 +459,26 @@ export function PurchaseForm({
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <button type="button" aria-label="کاهش تعداد" onClick={() => changeQty(line.key, -1)} className="rounded-md border border-border bg-surface p-1.5 text-muted hover:text-foreground"><Minus className="h-3.5 w-3.5" /></button>
-                  <button type="button" aria-label="افزایش تعداد" onClick={() => changeQty(line.key, 1)} className="rounded-md border border-border bg-surface p-1.5 text-muted hover:text-foreground"><Plus className="h-3.5 w-3.5" /></button>
+                  <QtyStepper
+                    onDecrement={() => changeQty(line.key, -1)}
+                    onIncrement={() => changeQty(line.key, 1)}
+                  />
                   {ing ? (
-                    <button type="button" aria-label="ویرایش مشخصات قلم" title="ویرایش نام، دسته‌بندی و واحد پایه" onClick={() => (editingId === ing.id ? setEditingId(null) : openEdit(ing))} className={`${btnTiny} ${editingId === ing.id ? "border-primary text-primary" : ""}`}><Pencil className="h-3.5 w-3.5" /></button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      aria-label="ویرایش مشخصات قلم"
+                      title="ویرایش نام، دسته‌بندی و واحد پایه"
+                      onClick={() => (editingId === ing.id ? setEditingId(null) : openEdit(ing))}
+                      className={editingId === ing.id ? "border-primary text-primary" : undefined}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
                   ) : null}
-                  <button type="button" aria-label="حذف" onClick={() => removeLine(line.key)} className={btnTiny}><Trash2 className="h-3.5 w-3.5" /></button>
+                  <Button type="button" variant="outline" size="xs" aria-label="حذف" onClick={() => removeLine(line.key)}>
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
               </div>
               {editingId === line.ingredient_id && ing ? (
@@ -423,71 +486,61 @@ export function PurchaseForm({
                   <p className="font-semibold text-foreground">ویرایش مشخصات «{ing.name}»</p>
                   <div className="grid grid-cols-3 gap-2">
                     <label className="block"><span className="mb-1 block">نام قلم</span>
-                      <input value={edit.name} onChange={(e) => setEdit((c) => ({ ...c, name: e.target.value }))} maxLength={80} className={inputCls} />
+                      <Input value={edit.name} onChange={(e) => setEdit((c) => ({ ...c, name: e.target.value }))} maxLength={80} />
                     </label>
                     <label className="block"><span className="mb-1 block">دسته‌بندی</span>
-                      <input list="purchase-ingredient-categories" value={edit.category} onChange={(e) => setEdit((c) => ({ ...c, category: e.target.value }))} placeholder="مثلاً لبنیات" className={inputCls} />
+                      <Input list="purchase-ingredient-categories" value={edit.category} onChange={(e) => setEdit((c) => ({ ...c, category: e.target.value }))} placeholder="مثلاً لبنیات" />
                     </label>
                     <label className="block"><span className="mb-1 block">واحد پایه</span>
-                      <select value={edit.unit} onChange={(e) => setEdit((c) => ({ ...c, unit: e.target.value as BaseUnit }))} className={inputCls}>
+                      <NativeSelect value={edit.unit} onChange={(e) => setEdit((c) => ({ ...c, unit: e.target.value as BaseUnit }))} className="w-full">
                         <option value="g">گرم</option>
                         <option value="ml">میلی‌لیتر</option>
                         <option value="unit">عدد</option>
-                      </select>
+                      </NativeSelect>
                     </label>
                   </div>
-                  {editError ? <p className="text-danger">{editError}</p> : null}
+                  <FormError message={editError} />
                   <p className="text-muted">نام و دسته همیشه قابل تغییر است؛ واحد پایه فقط قبل از اولین خرید و ورود به دستور پخت.</p>
                   <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={saveEdit}
-                      disabled={editSaving}
-                      className="rounded-lg bg-primary px-3 py-1.5 font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-60"
-                    >
+                    <Button type="button" size="sm" onClick={saveEdit} disabled={editSaving}>
                       {editSaving ? "در حال ذخیره…" : "ذخیره مشخصات"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => { setEditingId(null); setEditError(""); }}
-                      className="rounded-lg border border-border bg-surface px-3 py-1.5 text-muted hover:text-foreground"
-                    >
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" onClick={() => { setEditingId(null); setEditError(""); }}>
                       انصراف
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : null}
               <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
                 <label className="rounded-md border border-primary/30 bg-primary-soft/40 px-1.5 py-1"><span className="mb-1 block font-medium">مبلغ کل قلم (تومان)</span>
-                  <input
+                  <Input
                     dir="ltr"
                     inputMode="decimal"
                     value={line.line_total ?? (res.error ? "" : String(res.line_total))}
                     onChange={(e) => updateLineTotal(line.key, e.target.value)}
                     placeholder="مثلاً 1800000"
-                    className={inputCls}
                   />
                 </label>
                 <label><span className="mb-1 block">قیمت هر {UNIT_LABEL[line.unit]}</span>
-                  <input dir="ltr" inputMode="decimal" value={line.unit_price} onChange={(e) => updateLinePrice(line.key, e.target.value)} placeholder="خودکار از مبلغ ÷ مقدار" className={inputCls} />
+                  <Input dir="ltr" inputMode="decimal" value={line.unit_price} onChange={(e) => updateLinePrice(line.key, e.target.value)} placeholder="خودکار از مبلغ ÷ مقدار" />
                 </label>
                 <label><span className="mb-1 block">مقدار ({UNIT_LABEL[line.unit]})</span>
-                  <input dir="ltr" inputMode="decimal" value={line.quantity} onChange={(e) => updateLine(line.key, { quantity: e.target.value })} className={inputCls} />
+                  <Input dir="ltr" inputMode="decimal" value={line.quantity} onChange={(e) => updateLine(line.key, { quantity: e.target.value })} />
                 </label>
                 <label><span className="mb-1 block">واحد</span>
-                  <select value={line.unit} onChange={(e) => updateLine(line.key, { unit: e.target.value as PurchaseUnit, pack_size_id: e.target.value === "pack" ? line.pack_size_id : "" })} className={inputCls}>
+                  <NativeSelect value={line.unit} onChange={(e) => updateLine(line.key, { unit: e.target.value as PurchaseUnit, pack_size_id: e.target.value === "pack" ? line.pack_size_id : "" })} className="w-full">
                     {units.map((u) => <option key={u} value={u}>{UNIT_LABEL[u]}</option>)}
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label><span className="mb-1 block">بسته‌بندی</span>
-                  <select value={line.pack_size_id} onChange={(e) => updateLine(line.key, { pack_size_id: e.target.value, unit: e.target.value ? "pack" : baseUnit })} className={inputCls}>
+                  <NativeSelect value={line.pack_size_id} onChange={(e) => updateLine(line.key, { pack_size_id: e.target.value, unit: e.target.value ? "pack" : baseUnit })} className="w-full">
                     <option value="">{line.unit === "pack" ? "انتخاب بسته (الزامی)" : "بدون بسته"}</option>
                     {packs.map((p) => <option key={p.id} value={p.id}>{p.label} ({formatNumber(p.base_quantity)} {UNIT_LABEL[baseUnit]})</option>)}
-                  </select>
+                  </NativeSelect>
                 </label>
                 {line.unit === "pack" ? (
                   <label className="col-span-2"><span className="mb-1 block">تعداد بسته</span>
-                    <input dir="ltr" inputMode="numeric" value={line.package_count} onChange={(e) => updateLine(line.key, { package_count: e.target.value })} className={inputCls} />
+                    <Input dir="ltr" inputMode="numeric" value={line.package_count} onChange={(e) => updateLine(line.key, { package_count: e.target.value })} />
                     {pack ? <span className="mt-0.5 block text-muted">هر بسته {formatNumber(pack.base_quantity)} {UNIT_LABEL[baseUnit]}</span> : null}
                   </label>
                 ) : null}
@@ -503,8 +556,8 @@ export function PurchaseForm({
       </div>
 
       <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-background p-3 text-xs">
-        <label><span className="mb-1 block font-medium">هزینه ارسال</span><input dir="ltr" inputMode="decimal" value={shipping} onChange={(e) => setShipping(e.target.value)} placeholder="۰" className={inputCls} /></label>
-        <label><span className="mb-1 block font-medium">تخفیف فاکتور</span><input dir="ltr" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="۰" className={inputCls} /></label>
+        <label><span className="mb-1 block font-medium">هزینه ارسال</span><Input dir="ltr" inputMode="decimal" name="shippingAmount" value={shipping} onChange={(e) => setShipping(e.target.value)} placeholder="۰" /></label>
+        <label><span className="mb-1 block font-medium">تخفیف فاکتور</span><Input dir="ltr" inputMode="decimal" name="discountAmount" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="۰" /></label>
       </div>
 
       <div className="space-y-1 rounded-lg border border-border bg-background p-3 text-xs">
@@ -514,18 +567,15 @@ export function PurchaseForm({
         <div className="flex justify-between text-sm font-semibold"><span>مبلغ نهایی</span><span>{formatToman(finalTotal)}</span></div>
       </div>
 
-      {error ? (
-        <p role="alert" className="rounded-lg border border-danger/20 bg-danger-soft px-3 py-2 text-xs leading-5 text-danger">
-          {error}
-        </p>
-      ) : null}
+      <FormError message={error} />
 
       <SubmitButton
         type="button"
         onClick={handleSubmit}
         disabled={payload.length === 0}
         pendingText="در حال ثبت…"
-        className="sticky bottom-0 w-full rounded-xl bg-primary px-4 py-3.5 text-sm font-bold text-primary-fg shadow-lg ring-2 ring-primary/25 hover:bg-primary-hover active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:ring-0"
+        size="lg"
+        className="sticky bottom-0 h-11 w-full shadow-lg"
       >
         <ShoppingCart className="h-4 w-4" />
         {payload.length === 0 ? "اقلام خرید را انتخاب کنید" : `ثبت خرید و افزایش موجودی — ${formatToman(finalTotal)}`}
@@ -534,7 +584,7 @@ export function PurchaseForm({
   );
 
   return (
-    <form ref={formRef} action={createPurchaseAction} className="grid gap-4 lg:grid-cols-[1fr_360px]">
+    <form ref={formRef} action={formAction} className="grid gap-4 lg:grid-cols-[1fr_360px]">
       <input type="hidden" name="items" value={JSON.stringify(payload)} />
       <datalist id="purchase-ingredient-categories">
         {categories.map((c) => <option key={c} value={c} />)}
@@ -550,136 +600,115 @@ export function PurchaseForm({
               if (key) setPurchaseDateKey(key);
             }}
           />
-          <label className="text-xs"><span className="mb-1 block font-medium">شماره فاکتور</span><input name="invoiceNo" maxLength={60} value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} className={inputCls} /></label>
+          <label className="text-xs"><span className="mb-1 block font-medium">شماره فاکتور</span><Input name="invoiceNo" maxLength={60} value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} /></label>
           <div className="text-xs">
             <span className="mb-1 block font-medium">جستجوی قلم</span>
             <div className="relative">
               <Search className="pointer-events-none absolute end-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="نام ماده اولیه…" className={`${inputCls} pe-8`} />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="نام ماده اولیه…" className="pe-8" />
             </div>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          <button type="button" onClick={() => setCategory("all")} className={`rounded-full border px-3 py-1.5 text-xs ${category === "all" ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-muted hover:text-foreground"}`}>همه اقلام</button>
-          {categories.map((c) => (
-            <button key={c} type="button" onClick={() => setCategory(c)} className={`rounded-full border px-3 py-1.5 text-xs ${category === c ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-muted hover:text-foreground"}`}>{c}</button>
-          ))}
-        </div>
+        <CategoryChips
+          ariaLabel="دسته‌بندی اقلام خرید"
+          value={category}
+          onValueChange={(value) => setCategory(value)}
+          options={[
+            { value: "all", label: "همه اقلام" },
+            ...categories.map((c) => ({ value: c, label: c })),
+          ]}
+        />
 
         <div className="rounded-lg border border-dashed border-border p-2.5">
           {!quickOpen ? (
-            <button
+            <Button
               type="button"
+              variant="link"
+              size="sm"
               onClick={() => { setQuickOpen(true); setQuickError(""); }}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+              className="gap-1.5 p-0"
             >
               <Wheat className="h-4 w-4" /> افزودن قلم جدید (اگر در فهرست نیست)
-            </button>
+            </Button>
           ) : (
             <div className="space-y-2">
               <p className="text-xs font-semibold">قلم جدید — ماده اولیه</p>
               <div className="grid gap-2 sm:grid-cols-3">
                 <label className="text-[11px]"><span className="mb-1 block">نام قلم</span>
-                  <input value={quick.name} onChange={(e) => setQuick((c) => ({ ...c, name: e.target.value }))} placeholder="مثلاً خامه صبحانه" className={inputCls} />
+                  <Input value={quick.name} onChange={(e) => setQuick((c) => ({ ...c, name: e.target.value }))} placeholder="مثلاً خامه صبحانه" />
                 </label>
                 <label className="text-[11px]"><span className="mb-1 block">دسته‌بندی</span>
-                  <input list="purchase-ingredient-categories" value={quick.category} onChange={(e) => setQuick((c) => ({ ...c, category: e.target.value }))} placeholder="مثلاً لبنیات" className={inputCls} />
+                  <Input list="purchase-ingredient-categories" value={quick.category} onChange={(e) => setQuick((c) => ({ ...c, category: e.target.value }))} placeholder="مثلاً لبنیات" />
                 </label>
                 <label className="text-[11px]"><span className="mb-1 block">واحد پایه</span>
-                  <select value={quick.unit} onChange={(e) => setQuick((c) => ({ ...c, unit: e.target.value as BaseUnit }))} className={inputCls}>
+                  <NativeSelect value={quick.unit} onChange={(e) => setQuick((c) => ({ ...c, unit: e.target.value as BaseUnit }))} className="w-full">
                     <option value="g">گرم</option>
                     <option value="ml">میلی‌لیتر</option>
                     <option value="unit">عدد</option>
-                  </select>
+                  </NativeSelect>
                 </label>
                 <label className="text-[11px]"><span className="mb-1 block">مقدار اولیه (در واحد خرید)</span>
-                  <input dir="ltr" inputMode="decimal" value={quick.quantity} onChange={(e) => setQuick((c) => ({ ...c, quantity: e.target.value }))} placeholder="مثلاً 2" className={inputCls} />
+                  <Input dir="ltr" inputMode="decimal" value={quick.quantity} onChange={(e) => setQuick((c) => ({ ...c, quantity: e.target.value }))} placeholder="مثلاً 2" />
                 </label>
                 <label className="text-[11px]"><span className="mb-1 block">قیمت خرید (تومان)</span>
-                  <input dir="ltr" inputMode="decimal" value={quick.unitPrice} onChange={(e) => setQuick((c) => ({ ...c, unitPrice: e.target.value }))} placeholder="مثلاً 450000" className={inputCls} />
+                  <Input dir="ltr" inputMode="decimal" value={quick.unitPrice} onChange={(e) => setQuick((c) => ({ ...c, unitPrice: e.target.value }))} placeholder="مثلاً 450000" />
                 </label>
                 <label className="text-[11px]"><span className="mb-1 block">حد هشدار موجودی</span>
-                  <input dir="ltr" inputMode="decimal" value={quick.threshold} onChange={(e) => setQuick((c) => ({ ...c, threshold: e.target.value }))} placeholder="اختیاری" className={inputCls} />
+                  <Input dir="ltr" inputMode="decimal" value={quick.threshold} onChange={(e) => setQuick((c) => ({ ...c, threshold: e.target.value }))} placeholder="اختیاری" />
                 </label>
               </div>
-              {quickError ? <p className="text-[11px] text-danger">{quickError}</p> : null}
+              <FormError message={quickError} />
               <div className="flex flex-wrap gap-2">
-                <button type="button" onClick={submitQuick} disabled={quickSaving} className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-fg hover:bg-primary-hover disabled:opacity-50">
+                <Button type="button" size="sm" onClick={submitQuick} disabled={quickSaving}>
                   <Wheat className="h-3.5 w-3.5" /> {quickSaving ? "در حال ثبت…" : "ثبت و افزودن به سبد"}
-                </button>
-                <button type="button" onClick={() => { setQuickOpen(false); setQuickError(""); }} className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-muted hover:text-foreground">انصراف</button>
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => { setQuickOpen(false); setQuickError(""); }}>انصراف</Button>
               </div>
               <p className="text-[10px] text-muted">نام تکراری پذیرفته نمی‌شود؛ موجودی با ثبت همین فاکتور خرید افزایش می‌یابد.</p>
             </div>
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-          {visible.map((ing) => {
-            const selectedQtyValue = selectedQty.get(ing.id) ?? 0;
-            const selected = selectedQtyValue > 0;
-            return (
-              <button
-                key={ing.id}
-                type="button"
-                onClick={() => addIngredient(ing)}
-                className={`relative flex min-h-[64px] flex-col items-start justify-between gap-1 rounded-xl border p-3 text-start shadow-card transition-colors active:scale-[0.99] ${selected ? "border-primary bg-primary-soft ring-1 ring-primary/40" : "border-border bg-surface hover:border-primary hover:bg-primary-soft"}`}
-              >
-                {selected ? (
-                  <span className="absolute top-1.5 end-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-4 text-primary-fg">
-                    {formatNumber(selectedQtyValue, { fractionDigits: 3 })} {UNIT_LABEL[ing.unit] ?? ing.unit}
-                  </span>
-                ) : null}
-                <span className="line-clamp-2 pe-9 text-sm font-semibold text-foreground">{ing.name}</span>
-                <span className="text-[11px] text-muted">واحد پایه: {UNIT_LABEL[ing.unit] ?? ing.unit}{ing.averageCost > 0 ? ` · ${formatToman(ing.averageCost)}` : ""}</span>
-              </button>
-            );
-          })}
-          {visible.length === 0 ? <p className="col-span-full rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted">قلمی یافت نشد.</p> : null}
-        </div>
+        <ProductGrid
+          items={visible}
+          selectedQty={selectedQty}
+          selectedLabel={(ing, qty) => `${formatNumber(qty, { fractionDigits: 3 })} ${UNIT_LABEL[ing.unit] ?? ing.unit}`}
+          onSelect={(ing) => addIngredient(ing)}
+          emptyMessage="قلمی یافت نشد."
+          itemClassName="min-h-[64px]"
+          footer={(ing) => (
+            <span className="text-[11px] text-muted">
+              واحد پایه: {UNIT_LABEL[ing.unit] ?? ing.unit}{ing.averageCost > 0 ? ` · ${formatToman(ing.averageCost)}` : ""}
+            </span>
+          )}
+        />
 
-        <label className="block text-xs"><span className="mb-1 block font-medium">یادداشت خرید (اختیاری)</span><input name="note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} /></label>
+        <label className="block text-xs"><span className="mb-1 block font-medium">یادداشت خرید (اختیاری)</span><Input name="note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} /></label>
 
         <div className="grid gap-2 rounded-lg border border-border bg-background p-3 text-xs sm:grid-cols-3">
           <label><span className="mb-1 block font-medium">روش پرداخت</span>
-            <select name="paymentMethodId" value={methodId} onChange={(e) => setMethodId(e.target.value)} className={inputCls}>
+            <NativeSelect name="paymentMethodId" value={methodId} onChange={(e) => setMethodId(e.target.value)} className="w-full">
               <option value="">بدون پرداخت (نسیه)</option>
               {paymentMethods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
+            </NativeSelect>
           </label>
           <label><span className="mb-1 block font-medium">مبلغ پرداختی (تومان)</span>
-            <input name="paidAmount" dir="ltr" inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={formatNumber(finalTotal)} className={inputCls} />
+            <Input name="paidAmount" dir="ltr" inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={formatNumber(finalTotal)} />
           </label>
-          <label><span className="mb-1 block font-medium">توضیح پرداخت / یادداشت فاکتور</span><input name="paymentNote" maxLength={200} value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} className={inputCls} /></label>
+          <label><span className="mb-1 block font-medium">توضیح پرداخت / یادداشت فاکتور</span><Input name="paymentNote" maxLength={200} value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} /></label>
         </div>
       </div>
 
-      {lines.length === 0 ? null : (
-        <aside className="hidden lg:block">
-          <div className="sticky top-4 rounded-xl border border-border bg-surface p-3 shadow-card">
-            <h3 className="mb-2 flex items-center justify-between text-sm font-bold"><span>سبد خرید</span><span className="text-xs font-normal text-muted">{formatNumber(lines.length)} قلم · {formatToman(finalTotal)}</span></h3>
-            {cartPanel}
-          </div>
-        </aside>
-      )}
-
-      <div className="fixed inset-x-0 bottom-16 z-30 px-3 lg:hidden">
-        {mobileCartOpen && lines.length > 0 ? (
-          <div className="max-h-[72vh] overflow-y-auto rounded-t-2xl border border-border bg-surface p-3 shadow-2xl">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-bold">سبد خرید ({formatNumber(lines.length)})</h3>
-              <button type="button" onClick={() => setMobileCartOpen(false)} className={btnTiny}>بستن <ChevronDown className="h-3.5 w-3.5" /></button>
-            </div>
-            {cartPanel}
-          </div>
-        ) : lines.length > 0 ? (
-          <button type="button" onClick={() => setMobileCartOpen(true)} className="flex w-full items-center justify-between rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-fg shadow-xl">
-            <span className="flex items-center gap-2"><ShoppingCart className="h-4 w-4" />سبد خرید ({formatNumber(lines.length)})</span>
-            <span className="flex items-center gap-2">{formatToman(finalTotal)} <ChevronUp className="h-4 w-4" /></span>
-          </button>
-        ) : null}
-      </div>
+      <CartPanel
+        open={mobileCartOpen}
+        onOpenChange={setMobileCartOpen}
+        title="سبد خرید"
+        count={lines.length}
+        total={finalTotal}
+      >
+        {() => renderCartContent()}
+      </CartPanel>
     </form>
   );
 }
