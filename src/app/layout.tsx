@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { APP_NAME } from "@/lib/env";
 import "./globals.css";
+import { cn } from "@/lib/utils";
 
 /**
  * فونت وزیرمتن — به‌صورت محلی (self-host) بارگذاری می‌شود.
@@ -43,7 +44,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="fa" dir="rtl" className={`${vazirmatn.variable} h-full`}>
+    <html lang="fa" dir="rtl" className={cn("h-full", vazirmatn.variable, "font-sans")}>
       <body className="min-h-full flex flex-col antialiased">{children}</body>
     </html>
   );
