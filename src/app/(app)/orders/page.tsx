@@ -175,7 +175,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                           {isAdmin && o.status !== "cancelled" ? (
                             <ConfirmActionForm
                               action={removeOrderItemAction}
-                              confirmMessage={`قلم «${it.product_name}» × ${formatNumber(it.quantity)} از این سفارش حذف شود؟\n\nموجودی مواد آن به انبار برمی‌گردد و مبلغ سفارش کم می‌شود. اگر مبلغ پرداختی از مبلغ جدید بیشتر شود، حذف متوقف می‌شود.`}
+                              confirmMessage={`قلم «${it.product_name}» × ${formatNumber(it.quantity)} از این سفارش حذف شود؟\n\nموجودی مواد آن به انبار برمی‌گردد و مبلغ سفارش کم می‌شود؛ اگر سفارش کامل پرداخت شده باشد، مازاد پرداختی به‌صورت خودکار از آخرین پرداخت‌ها کسر و در Audit ثبت می‌شود.`}
                               fields={{ orderId: o.id, itemId: it.id, reason: "حذف قلم از سفارش توسط مدیر" }}
                               buttonClassName="rounded border border-danger/40 px-2 py-0.5 text-[11px] text-danger hover:bg-danger-soft"
                             >

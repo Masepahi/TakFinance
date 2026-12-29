@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session";
 import { friendlyError } from "@/lib/errors";
+import { tehranTodayKey } from "@/lib/date/range";
 import { formText, isUuid, parseNumberInput } from "@/lib/format/parse";
 import {
   computeOrderDiscount,
@@ -144,6 +145,9 @@ export async function submitOrderAction(payload: OrderSubmission): Promise<{ err
   if (rawPlaced && !placedDate) {
     return { error: "تاریخ سفارش معتبر نیست؛ تاریخ را مانند ۱۴۰۵/۱۰/۰۶ (شمسی) وارد کنید." };
   }
+  if (placedDate && placedDate > tehranTodayKey()) {
+    return { error: "تاریخ سفارش نمی‌تواند برای آینده باشد." };
+  }
 
   // ۳) اعتبارسنجی سخت‌گیرانه ردیف‌های پرداخت (رد مبلغ منفی/صفر/غیرعددی) و تطابق جمع با مبلغ نهایی
   if (payload.payments !== undefined && !Array.isArray(payload.payments)) {
@@ -256,6 +260,9 @@ export async function updateOrderDateAction(formData: FormData): Promise<void> {
   if (!isUuid(orderId)) fail("سفارش انتخابی معتبر نیست.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateRaw)) {
     fail("تاریخ سفارش معتبر نیست؛ تاریخ را مانند ۱۴۰۵/۱۰/۰۶ (شمسی) وارد کنید.");
+  }
+  if (dateRaw > tehranTodayKey()) {
+    fail("تاریخ سفارش نمی‌تواند برای آینده باشد.");
   }
   const supabase = await getServerClient();
   const { error } = await supabase.rpc("update_order_date", {

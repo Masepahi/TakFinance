@@ -11,10 +11,14 @@
 -- نکات ایمنی:
 --   * همه توابع «فقط مدیر» هستند؛ کارمند مانند قبل فقط لغو سفارش باز خودش را دارد.
 --   * برگشت موجودی فقط برای سفارش غیرلغوشده انجام می‌شود (لغو قبلاً برگردانده).
---   * حذف قلم اگر پرداخت‌شده از مبلغ جدید بیشتر شود یا تخفیف از جمع جدید
---     بیشتر باشد، متوقف می‌شود (بدون خراب کردن اعداد مالی).
+--   * حذف قلم اگر تخفیف از جمع جدید بیشتر باشد متوقف می‌شود؛ مازاد پرداختی
+--     (سفارش کامل پرداخت‌شده) به‌صورت خودکار از آخرین پرداخت‌ها کسر و در Audit
+--     ثبت می‌شود تا حذف قلم روی سفارش پرداخت‌شده هم ممکن و اعداد سازگار باشد.
+--   * تاریخ آینده ممنوع است و ثبت عادی (امروز) با ساعت واقعی انجام می‌شود
+--     تا گزارش‌های ساعتی و روزانه بهم نریزد؛ ویرایش تاریخ هم ساعت اصلی را نگه می‌دارد.
 --   * هیچ جدول یا ستونی حذف نمی‌شود؛ تابع قدیمی create_order فقط با نسخه
---     جدید (همان + یک پارامتر) جایگزین می‌شود.
+--     جدید (همان + یک پارامتر) جایگزین می‌شود (نسخه ۸ پارامتری قبلاً در
+--     مهاجرت 20261217150000 حذف شده؛ پس فقط یک تابع باقی می‌ماند).
 -- ============================================================================
 
 -- ---------- ۱) create_order با پشتیبانی از تاریخ دلخواه ----------
@@ -90,10 +94,18 @@ begin
     raise exception 'کاربر ثبت‌کننده معتبر نیست';
   end if;
 
-  -- تاریخ سفارش: کلید میلادی → رأس همان روز به وقت تهران؛ بدون تاریخ = اکنون
+  -- تاریخ سفارش:
+  --   * تاریخ آینده مجاز نیست (سفارش پرداخت‌شده از گزارش امروز پنهان می‌شد)
+  --   * امروز = لحظه واقعی ثبت (ساعت و نمودار «ساعت‌های شلوغ» درست می‌ماند)
+  --   * تاریخ گذشته = رأس همان روز به وقت تهران (برای اصلاح سفارش‌های قدیمی)
+  --   * بدون تاریخ = اکنون (رفتار قبلی حفظ می‌شود)
+  if p_placed_date is not null and p_placed_date > (now() at time zone 'Asia/Tehran')::date then
+    raise exception 'تاریخ سفارش نمی‌تواند برای آینده باشد';
+  end if;
   v_placed_at := case
-    when p_placed_date is not null then (p_placed_date::timestamp + time '12:00') at time zone 'Asia/Tehran'
-    else now()
+    when p_placed_date is null then now()
+    when p_placed_date = (now() at time zone 'Asia/Tehran')::date then now()
+    else (p_placed_date::timestamp + time '12:00') at time zone 'Asia/Tehran'
   end;
 
   v_order_no := 'ORD-' || to_char(now() at time zone 'Asia/Tehran', 'YYMMDD-HH24MISS') || '-' || substr(replace(gen_random_uuid()::text, '-', ''), 1, 4);
@@ -271,6 +283,9 @@ begin
   if p_date is null then
     raise exception 'تاریخ سفارش نامعتبر است';
   end if;
+  if p_date > (now() at time zone 'Asia/Tehran')::date then
+    raise exception 'تاریخ سفارش نمی‌تواند برای آینده باشد';
+  end if;
 
   select id, status, order_no, placed_at into v_order
   from public.orders where id = p_order_id for update;
@@ -281,7 +296,8 @@ begin
     raise exception 'سفارش لغو‌شده قابل ویرایش نیست';
   end if;
 
-  v_new := (p_date::timestamp + time '12:00') at time zone 'Asia/Tehran';
+  -- ساعت و دقیقه واقعی سفارش روی تاریخ جدید حفظ می‌شود تا گزارش ساعتی بهم نریزد
+  v_new := (p_date::timestamp + (v_order.placed_at at time zone 'Asia/Tehran')::time) at time zone 'Asia/Tehran';
   update public.orders set placed_at = v_new where id = p_order_id;
 
   insert into public.audit_logs (actor_id, action, entity_type, entity_id, before, after)
@@ -313,7 +329,10 @@ declare
   v_req record;
   v_subtotal numeric;
   v_paid numeric;
+  v_paid_before numeric;
   v_total numeric;
+  v_excess numeric;
+  v_pay record;
   v_new_status text;
 begin
   if not public.is_admin() then
@@ -371,9 +390,31 @@ begin
   select total into v_total from public.orders where id = p_order_id;
   select coalesce(sum(amount), 0) into v_paid
   from public.order_payments where order_id = p_order_id;
+  v_paid_before := v_paid;
 
-  if v_paid > v_total + 0.001 then
-    raise exception 'مبلغ پرداخت‌شده از مبلغ جدید سفارش بیشتر است؛ ابتدا مبلغ پرداختی را اصلاح کنید';
+  -- اگر با حذف قلم، مبلغ پرداختی از مبلغ جدید بیشتر شد (سفارش کامل پرداخت‌شده)،
+  -- مازاد از «آخرین» پرداخت‌ها کسر می‌شود تا اعداد مالی سازگار بمانند و حذف قلم
+  -- روی سفارش پرداخت‌شده هم ممکن باشد. کل ماجرا در Audit ثبت می‌شود.
+  v_excess := v_paid - v_total;
+  if v_excess > 0.001 then
+    for v_pay in
+      select id, amount from public.order_payments
+      where order_id = p_order_id
+      order by created_at desc, id desc
+    loop
+      exit when v_excess <= 0.001;
+      if v_pay.amount <= v_excess + 0.001 then
+        v_excess := v_excess - v_pay.amount;
+        delete from public.order_payments where id = v_pay.id;
+      else
+        update public.order_payments
+        set amount = round(v_pay.amount - v_excess, 2)
+        where id = v_pay.id;
+        v_excess := 0;
+      end if;
+    end loop;
+    select coalesce(sum(amount), 0) into v_paid
+    from public.order_payments where order_id = p_order_id;
   end if;
 
   v_new_status := case when v_paid >= v_total - 0.001 then 'paid' else 'open' end;
@@ -393,9 +434,15 @@ begin
     jsonb_build_object(
       'item', jsonb_build_object('name', v_item.product_name, 'quantity', v_item.quantity, 'unit_price', v_item.unit_price),
       'subtotal', v_order.subtotal,
-      'status', v_order.status
+      'status', v_order.status,
+      'paid', v_paid_before
     ),
-    jsonb_build_object('reason', trim(p_reason), 'subtotal', v_subtotal, 'status', v_new_status)
+    jsonb_build_object(
+      'reason', trim(p_reason),
+      'subtotal', v_subtotal,
+      'status', v_new_status,
+      'paid', v_paid
+    )
   );
 end;
 $$;

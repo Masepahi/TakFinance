@@ -16,9 +16,11 @@ describe("مهاجرت ۲۰۲۶۱۲۲۸۱۵۰۰۰۰ — تاریخ و ویرای
     expect(migration).toContain("drop function if exists public.create_order(text, text, text, numeric, text, jsonb, jsonb, uuid, uuid);");
     expect(migration).toContain("p_placed_date date default null");
     expect(migration).toContain("grant execute on function public.create_order(text, text, text, numeric, text, jsonb, jsonb, uuid, uuid, date) to authenticated, service_role;");
-    // تاریخ بدون ورودی = اکنون (رفتار قبلی حفظ شده)
-    expect(migration).toContain("when p_placed_date is not null then (p_placed_date::timestamp + time '12:00') at time zone 'asia/tehran'");
-    expect(migration).toContain("else now()");
+    // تاریخ آینده ممنوع؛ امروز با ساعت واقعی ثبت می‌شود (گزارش ساعتی سالم بماند)
+    expect(migration).toContain("raise exception 'تاریخ سفارش نمی‌تواند برای آینده باشد'");
+    expect(migration).toContain("when p_placed_date is null then now()");
+    expect(migration).toContain("when p_placed_date = (now() at time zone 'asia/tehran')::date then now()");
+    expect(migration).toContain("else (p_placed_date::timestamp + time '12:00') at time zone 'asia/tehran'");
     expect(migration).toContain("v_placed_at, p_client_token");
     // پرداخت سفارش ثبت‌شده با همان تاریخ بسته می‌شود
     expect(migration).toContain("then v_placed_at else null end");
@@ -38,6 +40,10 @@ describe("مهاجرت ۲۰۲۶۱۲۲۸۱۵۰۰۰۰ — تاریخ و ویرای
     expect(body).toContain("set placed_at = v_new");
     expect(body).toContain("'update', 'order'");
     expect(body).toContain("ویرایش تاریخ سفارش");
+    // تاریخ آینده ممنوع + حفظ ساعت اصلی روی تاریخ جدید (گزارش ساعتی)
+    expect(body).toContain("raise exception 'تاریخ سفارش نمی‌تواند برای آینده باشد'");
+    expect(body).toContain("(v_order.placed_at at time zone 'asia/tehran')::time");
+    expect(body).not.toContain("time '12:00'"); // دیگر ظهر نمی‌شود
   });
 
   it("حذف قلم: برگرداندن موجودی + بازمحاسبه جمع + نگه داشتن اعداد مالی", () => {
@@ -56,9 +62,18 @@ describe("مهاجرت ۲۰۲۶۱۲۲۸۱۵۰۰۰۰ — تاریخ و ویرای
     expect(body).toContain("select round(coalesce(sum(line_total), 0), 2) into v_subtotal");
     expect(body).toContain("set subtotal = v_subtotal");
     expect(body).toContain("v_new_status := case when v_paid >= v_total - 0.001 then 'paid' else 'open' end");
-    // جلوگیری از اعداد مالی ناسازگار
+    // جلوگیری از اعداد مالی ناسازگار: تخفیف بلاک می‌شود ولی مازاد پرداختی
+    // به‌صورت خودکار از آخرین پرداخت‌ها کسر می‌شود (تا حذف قلم روی سفارش
+    // پرداخت‌شده هم کار کند) و همه در Audit ثبت می‌شود
     expect(body).toContain("تخفیف فعلی از جمع جدید سفارش بیشتر است");
-    expect(body).toContain("مبلغ پرداخت‌شده از مبلغ جدید سفارش بیشتر است");
+    expect(body).toContain("v_excess := v_paid - v_total");
+    expect(body).toContain("order by created_at desc, id desc");
+    expect(body).toContain("delete from public.order_payments where id = v_pay.id");
+    expect(body).toContain("set amount = round(v_pay.amount - v_excess, 2)");
+    expect(body).not.toContain("مبلغ پرداخت‌شده از مبلغ جدید سفارش بیشتر است");
+    // Audit شامل مبلغ پرداختی قبل/بعد
+    expect(body).toContain("'paid', v_paid_before");
+    expect(body).toContain("'paid', v_paid");
     // Audit و تاریخچه وضعیت
     expect(body).toContain("'update', 'order'");
     expect(body).toContain("insert into public.order_status_history");
@@ -135,5 +150,44 @@ describe("کدهای سمت کلاینت/سرور — تاریخ و ویرایش
     expect(ordersPage).toContain("deleted:"); // پیام وضعیت حذف
     // ویرایش تاریخ برای سفارش لغو‌شده نیست
     expect(ordersPage).toContain('o.status !== "cancelled"');
+  });
+
+  it("محافظ تاریخ آینده در سه لایه: کلاینت، سرور و پایگاه داده", () => {
+    // کلاینت (فرم POS)
+    expect(orderForm).toContain("placedDateKey > today");
+    // سرور (ثبت سفارش + ویرایش تاریخ)
+    expect(actions).toContain("placedDate > tehranTodayKey()");
+    expect(actions).toContain("dateRaw > tehranTodayKey()");
+    // پایگاه داده (دو تابع)
+    expect(migration.split("create or replace function public.update_order_date").length - 1).toBe(1);
+    const occurrences = migration.split("تاریخ سفارش نمی‌تواند برای آینده باشد").length - 1;
+    expect(occurrences).toBe(2); // create_order + update_order_date
+  });
+});
+
+describe("حذف سفارش — Foreign Key و Cascade (اسکیمای قبلی)", () => {
+  const initial = read("supabase/migrations/20261216190000_initial_schema.sql").toLowerCase();
+  const paymentMig = read("supabase/migrations/20261217170000_payment_request_idempotency.sql").toLowerCase();
+
+  it("همه جدول‌های وابسته به orders با on delete cascade حذف می‌شوند", () => {
+    const cascadeCount = (initial.match(/references public\.orders \(id\) on delete cascade/g) ?? []).length;
+    expect(cascadeCount).toBe(3); // order_items, order_payments, order_status_history
+    expect(paymentMig).toContain("order_id uuid not null references public.orders (id) on delete cascade");
+    // افزودنی‌های سفارش از طریق order_items cascade حذف می‌شوند
+    expect(initial).toContain("order_item_id uuid not null references public.order_items (id) on delete cascade");
+  });
+
+  it("audit_logs به orders FK ندارد؛ اسنپ‌شات بعد از حذف سفارش هم می‌ماند", () => {
+    const start = initial.indexOf("create table public.audit_logs");
+    const block = initial.slice(start, start + 600);
+    expect(block).not.toContain("references public.orders");
+    expect(block).toContain("entity_id uuid");
+  });
+
+  it("inventory_movements هیچ FK به orders ندارد (تاریخچه انبار بعد از حذف سفارش پابرجاست)", () => {
+    const start = initial.indexOf("create table public.inventory_movements");
+    const block = initial.slice(start, start + 900);
+    expect(block).toContain("reference_id uuid");
+    expect(block).not.toMatch(/reference_id uuid references/);
   });
 });

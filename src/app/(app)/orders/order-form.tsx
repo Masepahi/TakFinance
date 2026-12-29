@@ -116,6 +116,7 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
     setError("");
     if (cart.length === 0) { setError("سبد سفارش خالی است؛ روی محصولات بزنید."); return; }
     if (type === "dine_in" && !tableNo) { setError("برای سفارش حضوری، میز را انتخاب کنید."); return; }
+    if (placedDateKey > today) { setError("تاریخ سفارش نمی‌تواند برای آینده باشد."); return; }
     if (discountCalc.error) { setError(discountCalc.error); return; }
     // روش پرداخت نباید از قبل انتخاب شده باشد؛ عدم انتخاب = خطا
     if (total > 0 && !payMode) { setError("روش پرداخت را انتخاب کنید."); return; }
