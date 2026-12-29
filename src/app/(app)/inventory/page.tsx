@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { History } from "lucide-react";
+import Link from "next/link";
+import { History, Truck } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiCard } from "@/components/ui/kpi-card";
@@ -26,7 +27,18 @@ interface MovementRow { id: string; ingredient_id: string; movement_type: string
 export default function InventoryPage() {
   return (
     <>
-      <PageHeader title="انبار" />
+      <PageHeader
+        title="انبار"
+        description="موجودی مواد اولیه، اصلاح موجودی و تاریخچه حرکت‌ها"
+        actions={
+          <Link
+            href="/purchases"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-fg shadow-card transition-colors hover:bg-primary-hover"
+          >
+            <Truck aria-hidden className="h-4 w-4" /> ثبت خرید
+          </Link>
+        }
+      />
       <Suspense fallback={<SuspenseLoader />}>
         <Content />
       </Suspense>
@@ -46,7 +58,7 @@ async function Content() {
     const fallback = await db.from("ingredients").select("id, name, unit, average_cost, low_stock_threshold, is_active").order("name");
     ingredientRows = ((fallback.data ?? []) as Array<Omit<IngredientRow, "category">>).map((i) => ({ ...i, category: null }));
   }
-  const [invRes, movRes] = await Promise.all([
+  const [invRes, movRes, purchRes] = await Promise.all([
     db.from("inventory_items").select("ingredient_id, packaging_type, quantity, expiry_date").gt("quantity", 0),
     (async () => {
       const m = await db.from("inventory_movements").select("id, ingredient_id, movement_type, quantity, unit_cost, reason, occurred_at").order("occurred_at", { ascending: false }).limit(40);
@@ -54,9 +66,19 @@ async function Content() {
       // سازگاری قبل از اجرای مهاجرت تاریخ واقعی حرکت‌ها
       return db.from("inventory_movements").select("id, ingredient_id, movement_type, quantity, unit_cost, reason, created_at as occurred_at").order("created_at", { ascending: false }).limit(40);
     })(),
+    // خلاصهٔ آخرین خریدها — پیوند حلقهٔ «کمبود دیدی → خرید کن»
+    db.from("purchases").select("id, purchase_date, invoice_no, grand_total, paid_amount, created_at").order("created_at", { ascending: false }).limit(5),
   ]);
   const invItems = (invRes.data ?? []) as InvItemRow[];
   const movements = (movRes.data ?? []) as MovementRow[];
+  const recentPurchases = ((purchRes.data ?? []) as unknown) as Array<{
+    id: string;
+    purchase_date: string;
+    invoice_no: string | null;
+    grand_total: number;
+    paid_amount: number;
+    created_at: string;
+  }>;
   const ingMap = new Map(ingredientRows.map((i) => [i.id, i]));
 
   const stockOf = (id: string) => invItems.filter((x) => x.ingredient_id === id).reduce((s, x) => s + Number(x.quantity), 0);
@@ -103,6 +125,40 @@ async function Content() {
         outOfStock={outOfStock.map((i) => i.name)}
         lowStock={lowStock.map((i) => i.name)}
       />
+
+      <Card>
+        <CardHeader
+          title="خریدهای اخیر"
+          actions={
+            <Link href="/purchases" className="text-xs font-medium text-primary hover:underline">
+              همه خریدها
+            </Link>
+          }
+        />
+        <CardBody>
+          {recentPurchases.length === 0 ? (
+            <EmptyState>خریدی ثبت نشده است.</EmptyState>
+          ) : (
+            <ul className="space-y-1.5 text-xs">
+              {recentPurchases.map((p) => {
+                const debt = Math.max(Number(p.grand_total) - Number(p.paid_amount), 0);
+                return (
+                  <li key={p.id} className="flex items-center justify-between gap-2 rounded border border-border bg-background px-2 py-1.5">
+                    <span className="truncate">
+                      {formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" })}
+                      {p.invoice_no ? ` · فاکتور ${p.invoice_no}` : ""}
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="font-semibold">{formatToman(p.grand_total)}</span>
+                      {debt > 0 ? <span className="text-danger">مانده {formatToman(debt)}</span> : null}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </CardBody>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <InventoryList rows={listRows} className="lg:col-span-2" />

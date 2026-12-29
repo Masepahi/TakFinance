@@ -163,7 +163,7 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
         // موفقیت: اکشن پاسخ مستقیم می‌دهد (بدون redirect) — سبد ریست می‌شود
         toast.success(result?.success ?? "سفارش با موفقیت ثبت شد.");
         resetFormAfterSuccess();
-      } catch (e) {
+      } catch {
         setError("ثبت سفارش ناموفق بود؛ دوباره تلاش کنید.");
         toast.error("ثبت سفارش ناموفق بود؛ دوباره تلاش کنید.");
         tokenRef.current = "";

@@ -124,18 +124,44 @@ export function PurchaseForm({
   paymentMethods,
   packSizesByIngredient,
   today,
+  presetIngredientId,
 }: {
   ingredients: PurchaseIngredient[];
   paymentMethods: PurchaseFormOption[];
   packSizesByIngredient: Record<string, Array<{ id: string; label: string; base_quantity: number }>>;
   today: string;
+  /** از لینک «خرید این ماده» در انبار — در بار اول به سبد اضافه می‌شود */
+  presetIngredientId?: string;
 }) {
   const [category, setCategory] = useState<string>("all");
   const [search, setSearch] = useState("");
   // پیش‌نویس بازیابی‌شده (فقط سمت کلاینت)؛ رندر سرور null می‌بیند
   const restored = useSyncExternalStore(subscribePurchaseDraft, readPurchaseDraft, () => null);
   const [linesState, setLines] = useState<PurchaseCartLine[] | null>(null);
-  const lines = useMemo(() => linesState ?? restored?.lines ?? [], [linesState, restored]);
+  /** قلم پریست از لینک «خرید این ماده» در انبار (?add=) — در جلوی سبد می‌نشیند. */
+  const presetIng = useMemo(
+    () => (presetIngredientId ? ingredients.find((i) => i.id === presetIngredientId) ?? null : null),
+    [presetIngredientId, ingredients],
+  );
+  const presetLine = useMemo<PurchaseCartLine | null>(() => {
+    if (!presetIng) return null;
+    return {
+      key: `${presetIng.id}-preset`,
+      ingredient_id: presetIng.id,
+      quantity: "1",
+      unit: presetIng.unit,
+      unit_price: presetIng.averageCost > 0 ? String(presetIng.averageCost) : "",
+      pack_size_id: "",
+      package_count: "1",
+    };
+  }, [presetIng]);
+  const [presetRemoved, setPresetRemoved] = useState(false);
+  const lines = useMemo(() => {
+    const base = linesState ?? restored?.lines ?? [];
+    // قلم پریست جلوی سبد می‌نشیند و با حذف دستی دیگر برنمی‌گردد
+    if (!presetLine || presetRemoved || base.some((l) => l.key === presetLine.key)) return base;
+    return [presetLine, ...base];
+  }, [linesState, restored, presetLine, presetRemoved]);
   const [shippingState, setShipping] = useState<string | null>(null);
   const shipping = shippingState ?? restored?.shipping ?? "";
   const [discountState, setDiscount] = useState<string | null>(null);
@@ -220,6 +246,7 @@ export function PurchaseForm({
     });
     return merged;
   }, [ingredients, extra, overrides]);
+
   const ingMap = useMemo(() => new Map(allIngredients.map((i) => [i.id, i])), [allIngredients]);
   const categories = useMemo(
     () => [...new Set(allIngredients.map((i) => i.category || "عمومی"))],
@@ -339,7 +366,10 @@ export function PurchaseForm({
     const next = changeCartLineQuantity(lines, key, delta);
     setLines(next.map((l) => (l.key === key ? recomputeLineTotal(l) : l)));
   };
-  const removeLine = (key: string) => setLines(removeCartLine(lines, key));
+  const removeLine = (key: string) => {
+    if (presetLine && key === presetLine.key) setPresetRemoved(true);
+    setLines(removeCartLine(lines, key));
+  };
 
   /** با تغییر قیمت واحد، مبلغ کل قلم خودکار به‌روز می‌شود */
   const updateLinePrice = (key: string, raw: string) => {
