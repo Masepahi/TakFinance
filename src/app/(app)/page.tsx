@@ -2,8 +2,11 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { io } from "next/cache";
-import { ArrowLeft, CircleCheck, Database, Info, Loader2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, CircleCheck, Database, Info, TriangleAlert } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { KpiCard } from "@/components/ui/kpi-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
 import { PageHeader } from "@/components/ui/page-header";
 import { SalesTrendChart } from "@/components/charts/charts";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -19,7 +22,7 @@ const UNIT_LABELS: Record<string, string> = { g: "گرم", ml: "میلی‌لی�
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری داشبورد…</div>}>
+    <Suspense fallback={<SuspenseLoader text="در حال بارگذاری داشبورد…" />}>
       <DashboardGate />
     </Suspense>
   );
@@ -48,11 +51,11 @@ async function DashboardContent() {
       <PageHeader title="داشبورد" description="نمای کلی فروش، خرید، سود و کمبودهای انبار کافه" />
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <Kpi label="فروش امروز (خالص)" value={formatToman(todayReport.netSales)} sub={`${formatNumber(todayReport.ordersCount)} سفارش`} />
-        <Kpi label="خرید امروز" value={formatToman(purchasesToday)} sub="جریان نقدی خرید مواد" />
-        <Kpi label="سود ناخالص امروز" value={formatToman(todayReport.grossProfit)} tone={todayReport.grossProfit < 0 ? "danger" : "success"} />
-        <Kpi label="فروش ماه جاری" value={formatToman(monthReport.netSales)} sub={`${formatNumber(monthReport.ordersCount)} سفارش`} />
-        <Kpi label="سود خالص ماه جاری" value={formatToman(monthReport.netProfit)} tone={monthReport.netProfit < 0 ? "danger" : "success"} />
+        <KpiCard label="فروش امروز (خالص)" value={formatToman(todayReport.netSales)} sub={`${formatNumber(todayReport.ordersCount)} سفارش`} />
+        <KpiCard label="خرید امروز" value={formatToman(purchasesToday)} sub="جریان نقدی خرید مواد" />
+        <KpiCard label="سود ناخالص امروز" value={formatToman(todayReport.grossProfit)} tone={todayReport.grossProfit < 0 ? "danger" : "success"} />
+        <KpiCard label="فروش ماه جاری" value={formatToman(monthReport.netSales)} sub={`${formatNumber(monthReport.ordersCount)} سفارش`} />
+        <KpiCard label="سود خالص ماه جاری" value={formatToman(monthReport.netProfit)} tone={monthReport.netProfit < 0 ? "danger" : "success"} />
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
@@ -102,7 +105,7 @@ async function DashboardContent() {
           <Card>
             <CardHeader title="پرفروش‌ترین محصولات ماه" />
             <CardBody>
-              {topProducts.length === 0 ? <p className="text-xs text-muted">در ماه جاری فروشی ثبت نشده است.</p> : (
+              {topProducts.length === 0 ? <EmptyState>در ماه جاری فروشی ثبت نشده است.</EmptyState> : (
                 <ul className="space-y-1.5 text-xs">
                   {topProducts.map((p) => (
                     <li key={p.productId ?? p.name} className="flex justify-between gap-2 rounded border border-border bg-background px-2 py-1.5"><span>{p.name} × {formatNumber(p.quantity)}</span><span>{formatNumber(p.revenue)} تومان</span></li>
@@ -144,16 +147,6 @@ async function DashboardContent() {
         </Card>
       </div>
     </>
-  );
-}
-
-function Kpi({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "success" | "danger" }) {
-  return (
-    <Card className="p-4">
-      <p className="text-xs text-muted">{label}</p>
-      <p className={`mt-2 text-lg font-bold ${tone === "success" ? "text-success" : tone === "danger" ? "text-danger" : "text-foreground"}`}>{value}</p>
-      {sub ? <p className="mt-1 text-[11px] text-muted">{sub}</p> : null}
-    </Card>
   );
 }
 

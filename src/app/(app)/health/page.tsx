@@ -4,7 +4,6 @@ import { connection } from "next/server";
 import {
   CircleCheck,
   Info,
-  Loader2,
   Server,
   Settings,
   TriangleAlert,
@@ -13,6 +12,7 @@ import {
 import { AccessDenied } from "@/components/ui/access-denied";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
 import { PageHeader } from "@/components/ui/page-header";
 import { canManageSettings } from "@/lib/auth/roles";
 import { getCurrentUser } from "@/lib/auth/session";
@@ -42,18 +42,9 @@ const STATUS_META: Record<
 
 export default function HealthPage() {
   return (
-    <Suspense fallback={<HealthFallback />}>
+    <Suspense fallback={<SuspenseLoader text="در حال بارگذاری وضعیت سیستم…" />}>
       <HealthGate />
     </Suspense>
-  );
-}
-
-function HealthFallback() {
-  return (
-    <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted">
-      <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
-      در حال بارگذاری وضعیت سیستم…
-    </div>
   );
 }
 
@@ -112,7 +103,7 @@ function HealthContent() {
             description="در زمان درخواست اجرا می‌شود"
           />
           <CardBody>
-            <Suspense fallback={<ChecksFallback />}>
+            <Suspense fallback={<SuspenseLoader text="در حال بررسی وضعیت…" />}>
               <LiveChecks />
             </Suspense>
           </CardBody>
@@ -189,15 +180,6 @@ function StepNumber({ n }: { n: number }) {
     >
       {n}
     </span>
-  );
-}
-
-function ChecksFallback() {
-  return (
-    <p className="flex items-center gap-2 text-sm text-muted">
-      <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
-      در حال بررسی وضعیت…
-    </p>
   );
 }
 

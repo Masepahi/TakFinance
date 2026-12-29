@@ -1,7 +1,11 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowRight, Loader2, PieChart, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowRight, PieChart, TrendingDown, TrendingUp } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { KpiCard } from "@/components/ui/kpi-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
+import { ChipLink } from "@/components/ui/chip-group";
 import { PageHeader } from "@/components/ui/page-header";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatJalali } from "@/lib/date/jalali";
@@ -50,7 +54,7 @@ export default function FinancePage({ searchParams }: PageProps<"/finance">) {
         title="درآمد و گزارش مالی"
         description="صورت درآمد و هزینه دوره + جریان نقدی خریدها؛ بدون دوباره‌شماری خرید به عنوان هزینه"
       />
-      <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری…</div>}>
+      <Suspense fallback={<SuspenseLoader text="در حال بارگذاری…" />}>
         <Content searchParams={searchParams} />
       </Suspense>
     </>
@@ -83,8 +87,8 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         <span className="text-sm text-muted">
           بازه: {label} ({formatJalali(`${fromKey}T12:00:00Z`, { style: "short" })} تا {formatJalali(`${toKey}T12:00:00Z`, { style: "short" })})
         </span>
-        <Link href={`/finance?period=current`} className={`rounded-full border px-3 py-1 text-xs ${period === "current" ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-muted"}`}>ماه جاری</Link>
-        <Link href={`/finance?period=prev`} className={`rounded-full border px-3 py-1 text-xs ${period === "prev" ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-muted"}`}>ماه قبل</Link>
+        <ChipLink href={`/finance?period=current`} active={period === "current"}>ماه جاری</ChipLink>
+        <ChipLink href={`/finance?period=prev`} active={period === "prev"}>ماه قبل</ChipLink>
       </div>
 
       {/* صورت درآمد و هزینه */}
@@ -102,26 +106,10 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         <CardHeader title="جریان نقدی دوره (خروج نقدی)" description="خرید مواد اولیه و هزینه‌های عملیاتی؛ این اعداد جدا از «سود» محاسبه می‌شوند تا دوباره‌شماری نشود" />
         <CardBody>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-lg border border-border bg-background p-3">
-              <p className="text-xs text-muted">خرید خالص مواد اولیه</p>
-              <p className="mt-1 text-lg font-bold">{formatToman(report.purchasesCash)}</p>
-              <p className="text-[11px] text-muted">پس از کسر مرجوعی</p>
-            </div>
-            <div className="rounded-lg border border-border bg-background p-3">
-              <p className="text-xs text-muted">مرجوعی/برگشت خرید</p>
-              <p className="mt-1 text-lg font-bold text-danger">{formatToman(report.purchasesReturns)}</p>
-              <p className="text-[11px] text-muted">کسرشده از فاکتور خرید</p>
-            </div>
-            <div className="rounded-lg border border-border bg-background p-3">
-              <p className="text-xs text-muted">هزینه‌های عملیاتی</p>
-              <p className="mt-1 text-lg font-bold">{formatToman(statement.operatingExpenses)}</p>
-              <p className="text-[11px] text-muted">ثابت + متغیر (جدول expenses)</p>
-            </div>
-            <div className="rounded-lg border border-border bg-primary-soft p-3">
-              <p className="text-xs text-muted">کل خروجی نقدی دوره</p>
-              <p className="mt-1 text-lg font-bold text-primary">{formatToman(statement.cashOutflow)}</p>
-              <p className="text-[11px] text-muted">خرید خالص + هزینه‌های عملیاتی</p>
-            </div>
+            <KpiCard label="خرید خالص مواد اولیه" value={formatToman(report.purchasesCash)} sub="پس از کسر مرجوعی" />
+            <KpiCard label="مرجوعی/برگشت خرید" value={formatToman(report.purchasesReturns)} sub="کسرشده از فاکتور خرید" tone="danger" />
+            <KpiCard label="هزینه‌های عملیاتی" value={formatToman(statement.operatingExpenses)} sub="ثابت + متغیر (جدول expenses)" />
+            <KpiCard label="کل خروجی نقدی دوره" value={formatToman(statement.cashOutflow)} sub="خرید خالص + هزینه‌های عملیاتی" tone="brand" className="bg-primary-soft" />
           </div>
           <p className="mt-3 rounded-lg border border-border bg-background px-3 py-2 text-[11px] leading-5 text-muted">
             چرا دوباره‌شماری نمی‌شود؟ خرید مواد اولیه در این صفحه فقط در بخش «جریان نقدی» می‌آید؛ بهای مواد از مسیر فروش (COGS) در سود لحاظ شده و هزینه‌های عملیاتی فقط از جدول هزینه‌ها می‌آیند. اگر هزینه‌ای با دسته «مواد اولیه» ثبت کنید (مثلاً خرید فوری خارج از سیستم خرید)، فقط همان یک بار شمرده می‌شود.
@@ -183,7 +171,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
             actions={<Link href="/expenses" className="text-xs font-medium text-primary hover:underline">مدیریت هزینه‌ها</Link>}
           />
           <CardBody>
-            {report.expensesByCategory.length === 0 ? <p className="text-xs text-muted">هزینه‌ای در این دوره ثبت نشده است.</p> : (
+            {report.expensesByCategory.length === 0 ? <EmptyState>هزینه‌ای در این دوره ثبت نشده است.</EmptyState> : (
               <ul className="space-y-1.5">
                 {report.expensesByCategory.map((row) => (
                   <li key={row.name} className="flex items-center justify-between rounded border border-border bg-background px-3 py-2 text-sm">
@@ -217,19 +205,6 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       </p>
       <ReportFootnote report={report} />
     </div>
-  );
-}
-
-function KpiCard({ label, value, sub, tone, icon }: { label: string; value: string; sub?: string; tone?: "success" | "danger"; icon?: React.ReactNode }) {
-  return (
-    <Card className="p-4">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs text-muted">{label}</p>
-        {icon}
-      </div>
-      <p className={`mt-2 text-lg font-bold ${tone === "success" ? "text-success" : tone === "danger" ? "text-danger" : "text-foreground"}`}>{value}</p>
-      {sub ? <p className="mt-1 text-[11px] text-muted">{sub}</p> : null}
-    </Card>
   );
 }
 
