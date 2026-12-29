@@ -10,6 +10,17 @@ import { getServerClient } from "@/lib/supabase/server";
 
 const VALID_CATEGORIES = ["spoiled", "expired", "mistake", "spilled", "staff", "testing", "other"];
 
+/** برچسب دسته‌ها — وقتی کاربر دلیل ننویسد، برچسب دسته به‌عنوان دلیل ثبت می‌شود. */
+const CATEGORY_LABELS: Record<string, string> = {
+  spoiled: "فاسد",
+  expired: "منقضی",
+  mistake: "اشتباه تهیه",
+  spilled: "ریختن",
+  staff: "مصرف پرسنل",
+  testing: "تست",
+  other: "سایر",
+};
+
 function refresh() {
   revalidatePath("/waste");
   revalidatePath("/inventory");
@@ -26,7 +37,9 @@ export async function recordWasteAction(
   const targetType = formText(formData, "targetType", 20);
   const category = formText(formData, "category", 20);
   const quantity = parseNumberInput(formData.get("quantity"));
-  const reason = formText(formData, "reason", 200);
+  const reasonInput = formText(formData, "reason", 200);
+  // دلیل اختیاری شد: اگر خالی باشد برچسب دسته ثبت می‌شود (همیشه ≥۲ حرف معتبر)
+  const reason = reasonInput.length >= 2 ? reasonInput : CATEGORY_LABELS[category] ?? "";
   if (!VALID_CATEGORIES.includes(category) || !Number.isFinite(quantity) || quantity <= 0 || reason.length < 2) {
     return actionError("ورودی‌های ثبت ضایعات را کامل کنید.");
   }

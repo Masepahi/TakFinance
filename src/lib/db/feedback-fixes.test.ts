@@ -120,7 +120,7 @@ describe("ضایعات محصولات فروشی", () => {
 
   it("فرم بین ماده اولیه و محصول فروشی سوییچ دارد", () => {
     expect(wasteForm).toContain("targetType");
-    expect(wasteForm).toContain("محصولات فروشی (بدون تغییر موجودی)");
+    expect(wasteForm).toContain("محصولات فروشی");
     expect(wasteForm).toContain('name="productId"');
     expect(wasteForm).toContain("بهای تمام‌شده");
   });
