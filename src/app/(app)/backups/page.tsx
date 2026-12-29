@@ -15,7 +15,7 @@ import { formatJalaliDateTime } from "@/lib/date/jalali";
 import { formatNumber } from "@/lib/format/numbers";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { createBackupAction, deleteBackupAction, verifyBackupAction } from "./actions";
-import { BackupActionForm } from "./backup-action-form";
+import { ActionToastForm } from "@/components/ui/action-toast-form";
 
 export const metadata = { title: "پشتیبان‌گیری و بایگانی" };
 
@@ -57,11 +57,11 @@ async function Content() {
         <Card>
           <CardHeader title="ساخت پشتیبان جدید" description="نسخه‌ای کامل از تمام اطلاعات کافه ساخته و به‌صورت امن نگهداری می‌شود." actions={<Database className="h-4 w-4 text-muted" />} />
           <CardBody className="space-y-3">
-            <BackupActionForm action={createBackupAction}>
+            <ActionToastForm action={createBackupAction}>
               <SubmitButton pendingText="در حال ساخت…" variant="default" size="lg">
                 <FileJson aria-hidden className="h-4 w-4" /> ساخت پشتیبان کامل
               </SubmitButton>
-            </BackupActionForm>
+            </ActionToastForm>
             <p className="text-xs leading-5 text-muted">حتماً نسخه‌ای از پشتیبان را روی رایانه خود دانلود و نگهداری کنید تا در صورت بروز مشکل، اطلاعات در دسترس باشد.</p>
           </CardBody>
         </Card>
@@ -124,14 +124,14 @@ async function Content() {
                     <Button asChild variant="outline" size="xs">
                       <Link href={`/backups/${b.id}`}><CheckCircle2 aria-hidden /> مشاهده بایگانی</Link>
                     </Button>
-                    <BackupActionForm action={verifyBackupAction}>
+                    <ActionToastForm action={verifyBackupAction}>
                       <input type="hidden" name="id" value={b.id} />
                       <SubmitButton pendingText="در حال بررسی…" variant="outline" size="xs"><ShieldCheck aria-hidden className="h-3.5 w-3.5" /> اعتبارسنجی</SubmitButton>
-                    </BackupActionForm>
-                    <BackupActionForm action={deleteBackupAction}>
+                    </ActionToastForm>
+                    <ActionToastForm action={deleteBackupAction}>
                       <input type="hidden" name="id" value={b.id} />
                       <SubmitButton pendingText="در حال حذف…" variant="destructive" size="xs" title="حذف با تأیید؛ آخرین پشتیبان سالم حذف نمی‌شود"><Trash2 aria-hidden className="h-3.5 w-3.5" /> حذف</SubmitButton>
-                    </BackupActionForm>
+                    </ActionToastForm>
                   </div>
                   {b.row_counts ? <p className="mt-1.5 text-[11px] text-muted">جدول‌های کلیدی: سفارش {formatNumber(b.row_counts.orders ?? 0)} · اقلام {formatNumber(b.row_counts.order_items ?? 0)} · محصولات {formatNumber(b.row_counts.products ?? 0)} · مواد {formatNumber(b.row_counts.ingredients ?? 0)}</p> : null}
                 </td>,

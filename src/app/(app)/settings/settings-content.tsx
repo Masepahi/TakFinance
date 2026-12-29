@@ -12,7 +12,7 @@ import { getServerClient } from "@/lib/supabase/server";
 import { PaymentMethodForm } from "./payment-method-form";
 import { SettingsForm } from "./settings-form";
 import { togglePaymentMethodAction } from "./actions";
-import { SettingsActionForm } from "./settings-action-form";
+import { ActionToastForm } from "@/components/ui/action-toast-form";
 
 interface SettingsRow {
   cafe_name: string;
@@ -132,7 +132,7 @@ export async function SettingsContent() {
                   </div>
                 </div>
 
-                <SettingsActionForm action={togglePaymentMethodAction}>
+                <ActionToastForm action={togglePaymentMethodAction}>
                   <input type="hidden" name="methodId" value={method.id} />
                   <SubmitButton
                     type="submit"
@@ -152,7 +152,7 @@ export async function SettingsContent() {
                       </>
                     )}
                   </SubmitButton>
-                </SettingsActionForm>
+                </ActionToastForm>
               </li>
             ))}
           </ul>

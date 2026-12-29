@@ -15,7 +15,7 @@ import { isAdminClientConfigured, getAdminClient } from "@/lib/supabase/admin";
 import { getServerClient } from "@/lib/supabase/server";
 import { CreateUserForm } from "./create-user-form";
 import { toggleUserActiveAction, updateUserRoleAction } from "./actions";
-import { UserRowForm } from "./user-row-form";
+import { ActionToastForm } from "@/components/ui/action-toast-form";
 
 interface ProfileRow {
   id: string;
@@ -179,7 +179,7 @@ export async function UsersContent() {
                   </div>
                 </td>,
                 <td key="role" className="px-4 py-3">
-                  <UserRowForm action={updateUserRoleAction} className="flex items-center gap-1.5">
+                  <ActionToastForm action={updateUserRoleAction} className="flex items-center gap-1.5">
                     <input type="hidden" name="userId" value={profile.id} />
                     <NativeSelect
                       name="role"
@@ -209,7 +209,7 @@ export async function UsersContent() {
                       <UserCog aria-hidden className="h-3.5 w-3.5" />
                       ثبت
                     </SubmitButton>
-                  </UserRowForm>
+                  </ActionToastForm>
                 </td>,
                 <td key="status" className="px-4 py-3">
                   {isActive ? (
@@ -222,7 +222,7 @@ export async function UsersContent() {
                   {formatJalali(profile.created_at, { style: "short" })}
                 </td>,
                 <td key="active" className="px-4 py-3">
-                  <UserRowForm action={toggleUserActiveAction}>
+                  <ActionToastForm action={toggleUserActiveAction}>
                     <input type="hidden" name="userId" value={profile.id} />
                     <SubmitButton
                       type="submit"
@@ -250,7 +250,7 @@ export async function UsersContent() {
                         </>
                       )}
                     </SubmitButton>
-                  </UserRowForm>
+                  </ActionToastForm>
                 </td>,
               ],
             };

@@ -145,7 +145,7 @@ describe("Loading دکمه‌ها — الگوی یکپارچه", () => {
   });
 
   it("دکمه تأیید حذف (ConfirmActionForm) هم Loading واقعی دارد", () => {
-    expect(confirmForm).toContain("useActionState");
+    expect(confirmForm).toContain("useTransition");
     expect(confirmForm).toContain("AlertDialog");
     expect(confirmForm).toContain("در حال حذف");
     expect(confirmForm).not.toContain("window.confirm");
