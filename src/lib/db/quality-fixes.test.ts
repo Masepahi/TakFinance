@@ -139,33 +139,31 @@ describe("Loading دکمه‌ها — الگوی یکپارچه", () => {
     expect(submitButton).toContain("const { pending } = useFormStatus()");
     expect(submitButton).toContain("disabled={disabled || pending}");
     expect(submitButton).toContain("aria-busy={pending}");
-    expect(submitButton).toContain("animate-spin");
-    expect(submitButton).toContain("whitespace-nowrap");
-    expect(submitButton).toContain("transition-all");
+    expect(submitButton).toContain("Spinner");
     expect(submitButton).toContain("pendingText");
     expect(submitButton).not.toContain("setTimeout"); // بدون تأخیر مصنوعی
   });
 
   it("دکمه تأیید حذف (ConfirmActionForm) هم Loading واقعی دارد", () => {
-    expect(confirmForm).toContain("SubmitButton");
+    expect(confirmForm).toContain("useActionState");
+    expect(confirmForm).toContain("AlertDialog");
     expect(confirmForm).toContain("در حال حذف");
-    expect(confirmForm).toContain("requestSubmit");
-    expect(confirmForm).toContain("window.confirm");
+    expect(confirmForm).not.toContain("window.confirm");
   });
 
   it("پوشش SubmitButton در همه صفحات عملیاتی", () => {
     const files: Array<[string, string]> = [
-      ["سفارش‌ها (پرداخت/تخفیف/لغو)", "src/app/(app)/orders/page.tsx"],
-      ["خرید (برگشت/ویرایش)", "src/app/(app)/purchases/page.tsx"],
+      ["سفارش‌ها (پرداخت/تخفیف/لغو)", "src/app/(app)/orders/order-row.tsx"],
+      ["خرید (برگشت/ویرایش)", "src/app/(app)/purchases/purchase-rows.tsx"],
       ["فرم خرید", "src/app/(app)/purchases/purchase-form.tsx"],
       ["اصلاح موجودی", "src/app/(app)/inventory/adjust-form.tsx"],
       ["ضایعات", "src/app/(app)/waste/waste-form.tsx"],
       ["ثبت هزینه", "src/app/(app)/expenses/expense-form.tsx"],
       ["ویرایش/حذف هزینه", "src/app/(app)/expenses/page.tsx"],
-      ["محصولات", "src/app/(app)/products/page.tsx"],
-      ["رسپی‌ها", "src/app/(app)/recipes/page.tsx"],
-      ["مواد اولیه", "src/app/(app)/ingredients/page.tsx"],
-      ["دسته‌بندی‌ها", "src/app/(app)/categories/page.tsx"],
+      ["محصولات", "src/app/(app)/products/product-create-form.tsx"],
+      ["رسپی‌ها", "src/app/(app)/recipes/recipe-save-form.tsx"],
+      ["مواد اولیه", "src/app/(app)/ingredients/ingredient-create-form.tsx"],
+      ["دسته‌بندی‌ها", "src/app/(app)/categories/category-create-form.tsx"],
       ["پشتیبان‌گیری", "src/app/(app)/backups/page.tsx"],
       ["کاربران", "src/app/(app)/users/users-content.tsx"],
       ["تنظیمات (روش پرداخت)", "src/app/(app)/settings/settings-content.tsx"],

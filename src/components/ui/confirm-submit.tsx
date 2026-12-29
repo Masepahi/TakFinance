@@ -1,9 +1,9 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
-import { useFormStatus } from "react-dom";
-import { SubmitButton } from "./submit-button";
+import { useState, useTransition, type ReactNode } from "react";
+import { toast } from "sonner";
 import { Button } from "./button";
+import { Spinner } from "./spinner";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -12,34 +12,21 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "./alert-dialog";
+import { FormError } from "./form-error";
+import { initialActionState, type ActionState } from "@/lib/action-state";
+
+/** اکشن‌های قدیمی (بدون state) — پاسخ با redirect می‌آید. */
+type LegacyAction = (formData: FormData) => void | Promise<void>;
+/** اکشن‌های جدید (ActionState) — امضای استاندارد همهٔ اکشن‌های فرم. */
+type StateAction = (prev: ActionState, formData: FormData) => Promise<ActionState>;
 
 /**
- * دکمه انصراف داخل دیالوگ — تا پایان اجرای Server Action غیرفعال می‌ماند.
- * (useFormStatus از فرم والدِ داخل درخت React می‌خواند و از Portal عبور می‌کند.)
- */
-function CancelButton({
-  children,
-  onClick,
-}: {
-  children: ReactNode;
-  onClick?: () => void;
-}) {
-  const { pending } = useFormStatus();
-
-  return (
-    <Button type="button" variant="outline" size="sm" disabled={pending} onClick={onClick}>
-      {children}
-    </Button>
-  );
-}
-
-/**
- * فرم Server Action با تأیید «AlertDialog» (برای حذف رکوردها) — جایگزین window.confirm.
- * - دکمه فرم، دیالوگ تأیید را باز می‌کند و دکمه تأییدِ داخل دیالوگ، فرم را
- *   واقعاً submit می‌کند؛ بنابراین pending با `useFormStatus` کار می‌کند.
- * - تا پایان اجرای Server Action دیالوگ باز و دکمه‌ها غیرفعال می‌مانند.
- * - فرم‌های حذف همه با redirect(?status=) پاسخ می‌دهند؛ پس ناوبری صفحه
- *   دیالوگ را به‌طور خودکار می‌بندد.
+ * دکمهٔ «حذف/انجام با تأیید» روی AlertDialog — جایگزین window.confirm.
+ *
+ * - هم اکشن‌های استاندارد `(prev, formData) => ActionState` و هم اکشن‌های
+ *   قدیمی `(formData) => void` را می‌پذیرد (قدیمی‌ها با redirect بسته می‌شوند).
+ * - خطا داخل دیالوگ با FormError + toast نشان داده می‌شود و دیالوگ باز می‌ماند؛
+ *   موفقیت دیالوگ را می‌بندد و toast موفقیت می‌دهد.
  */
 export function ConfirmActionForm({
   action,
@@ -53,65 +40,105 @@ export function ConfirmActionForm({
   confirmLabel = "تأیید و انجام",
   cancelLabel = "انصراف",
   pendingText = "در حال حذف…",
+  successToast = "انجام شد",
 }: {
-  action: (formData: FormData) => void | Promise<void>;
+  action: LegacyAction | StateAction;
   confirmMessage: string;
   fields: Record<string, string>;
   children: ReactNode;
   className?: string;
-  /** برای سازگاری با فراخوانی‌های قدیمی؛ در فاز مهاجرت صفحات حذف می‌شود */
+  /** برای سازگاری با فراخوانی‌های قدیمی؛ در صفحات مهاجرت‌شده حذف شود */
   buttonClassName?: string;
   buttonVariant?: "destructive" | "outline" | "ghost" | "default" | "secondary" | "link";
   buttonSize?: "xs" | "sm" | "default" | "lg" | "icon";
   confirmLabel?: string;
   cancelLabel?: string;
   pendingText?: string;
+  successToast?: string;
 }) {
-  const formRef = useRef<HTMLFormElement | null>(null);
   const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, startTransition] = useTransition();
+
+  const handleSubmit = () => {
+    const formData = new FormData();
+    for (const [key, value] of Object.entries(fields)) {
+      formData.append(key, value);
+    }
+    setError(null);
+    startTransition(async () => {
+      let result: ActionState;
+      if (action.length >= 2) {
+        result = await (action as StateAction)(initialActionState, formData);
+      } else {
+        // اکشن‌های قدیمی redirect می‌کنند (پرش از اینجا) یا void برمی‌گردانند
+        await (action as LegacyAction)(formData);
+        result = { success: successToast };
+      }
+      if (result.error) {
+        setError(result.error);
+        toast.error(result.error);
+      } else {
+        setOpen(false);
+        toast.success(result.success ?? successToast);
+      }
+    });
+  };
 
   return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        // بستنِ خودکار (Escape/کلیک بیرون) غیرفعال است؛ بستن فقط با دکمه انصراف
-        if (nextOpen) setOpen(true);
-      }}
-    >
-      <form ref={formRef} action={action} className={className}>
-        {Object.entries(fields).map(([key, value]) => (
-          <input key={key} type="hidden" name={key} value={value} />
-        ))}
-        <SubmitButton
-          type="button"
-          variant={buttonVariant}
-          size={buttonSize}
-          className={buttonClassName}
-          onClick={() => setOpen(true)}
-        >
-          {children}
-        </SubmitButton>
+    <span className={className}>
+      <Button
+        type="button"
+        variant={buttonVariant}
+        size={buttonSize}
+        className={buttonClassName}
+        onClick={() => setOpen(true)}
+      >
+        {children}
+      </Button>
+      <AlertDialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          // بستن خودکار (Escape/کلیک بیرون) در حین submitting غیرفعال است
+          if (nextOpen || !submitting) setOpen(nextOpen);
+        }}
+      >
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
             <AlertDialogTitle>تأیید عملیات</AlertDialogTitle>
             <AlertDialogDescription>{confirmMessage}</AlertDialogDescription>
           </AlertDialogHeader>
+          <FormError message={error} />
           <AlertDialogFooter>
-            <CancelButton onClick={() => setOpen(false)}>{cancelLabel}</CancelButton>
-            {/* محتوای دیالوگ با Portal خارج از <form> رندر می‌شود؛ پس submit واقعی
-                با requestSubmit انجام می‌شود و useFormStatus همچنان pending را می‌خواند */}
-            <SubmitButton
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={submitting}
+              onClick={() => setOpen(false)}
+            >
+              {cancelLabel}
+            </Button>
+            <Button
               type="button"
               variant={buttonVariant}
               size="sm"
-              pendingText={pendingText}
-              onClick={() => formRef.current?.requestSubmit()}
+              disabled={submitting}
+              aria-busy={submitting}
+              onClick={handleSubmit}
             >
-              {confirmLabel}
-            </SubmitButton>
+              {submitting ? (
+                <>
+                  <Spinner className="size-4" aria-hidden />
+                  {pendingText}
+                </>
+              ) : (
+                confirmLabel
+              )}
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
-      </form>
-    </AlertDialog>
+      </AlertDialog>
+    </span>
   );
 }
