@@ -1,27 +1,33 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
-import { Loader2 } from "lucide-react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { Button } from "./button";
+import { Spinner } from "./spinner";
+
+type ButtonVariant = ComponentProps<typeof Button>["variant"];
+type ButtonSize = ComponentProps<typeof Button>["size"];
 
 /**
- * دکمهٔ ارسال فرم با وضعیت Loading یکپارچه.
+ * دکمهٔ ارسال فرم با وضعیت Loading یکپارچه — روی Button استاندارد shadcn.
  *
  * - pending واقعی را از `useFormStatus` (فرم والد) می‌خواند؛ یعنی فقط وقتی
  *   Server Action واقعاً در حال اجراست Loading نشان داده می‌شود.
  * - تا پایان عملیات غیرفعال است تا کلیک دوباره و ارسال تکراری نداشته باشیم
  *   (محافظت واقعی ثبت تکراری همچنان در سمت سرور/idempotency است).
- * - متن و آیکون در حالت عادی و Loading یکسان مرکزچین می‌مانند و تغییر با
- *   `transition-all` نرم است تا پرش ناگهانی اندازه ایجاد نشود.
+ * - ظاهر فقط از variant/size کنترل می‌شود؛ از پاس دادن استایل دستی
+ *   `bg-primary …` به className پرهیز کنید تا تغییر آینده در یک نقطه اعمال شود.
  */
 export function SubmitButton({
   children,
   pendingText = "در حال پردازش…",
-  className = "",
+  className,
   disabled = false,
   type = "submit",
   onClick,
   title,
+  variant = "default",
+  size = "default",
 }: {
   children: ReactNode;
   pendingText?: string;
@@ -30,28 +36,30 @@ export function SubmitButton({
   type?: "submit" | "button";
   onClick?: () => void;
   title?: string;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
 }) {
   const { pending } = useFormStatus();
 
   return (
-    <button
+    <Button
       type={type}
       onClick={onClick}
       title={title}
       disabled={disabled || pending}
       aria-busy={pending}
-      className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all duration-150 ${
-        pending ? "cursor-wait opacity-60" : ""
-      } ${className}`}
+      variant={variant}
+      size={size}
+      className={className}
     >
       {pending ? (
         <>
-          <Loader2 aria-hidden className="h-4 w-4 shrink-0 animate-spin" />
+          <Spinner className="size-4" aria-hidden />
           {pendingText}
         </>
       ) : (
         children
       )}
-    </button>
+    </Button>
   );
 }
