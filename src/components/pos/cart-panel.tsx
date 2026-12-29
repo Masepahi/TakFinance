@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ChevronDown, ChevronUp, ShoppingCart } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, ShoppingCart } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 
@@ -22,6 +22,12 @@ export function CartPanel({
   count,
   total,
   children,
+  /** اگر داده شود، دکمهٔ شناور موبایل دو تکه می‌شود: «ثبت سریع» + «مشاهدهٔ سبد» */
+  onQuickSubmit,
+  /** برچسب دکمهٔ ثبت سریع (مثلاً «ثبت با کارت‌خوان») */
+  quickSubmitLabel = "ثبت سریع",
+  /** حالت در حال ثبت — دکمهٔ سریع غیرفعال می‌شود */
+  quickSubmitPending = false,
 }: {
   /** باز بودن شیت موبایل */
   open: boolean;
@@ -33,6 +39,10 @@ export function CartPanel({
   /** مبلغ نهایی سبد (تومان) */
   total: number;
   children: (surface: "desktop" | "mobile") => ReactNode;
+  /** اقدام ثبت سریع بدون باز کردن شیت (فقط فرم سفارش؛ فرم خرید نمی‌دهد) */
+  onQuickSubmit?: () => void;
+  quickSubmitLabel?: string;
+  quickSubmitPending?: boolean;
 }) {
   if (count === 0) return null;
 
@@ -64,20 +74,33 @@ export function CartPanel({
             {children("mobile")}
           </div>
         ) : (
-          /* دکمهٔ شناور موبایل — CTA اختصاصی POS؛ ارتفاع/عرض کامل خارج از variants استاندارد Button */
-          <button
-            type="button"
-            onClick={() => onOpenChange(true)}
-            className="flex w-full items-center justify-between rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-fg shadow-xl"
-          >
-            <span className="flex items-center gap-2">
-              <ShoppingCart className="h-4 w-4" />
-              {title} ({formatNumber(count)})
-            </span>
-            <span className="flex items-center gap-2">
-              {formatToman(total)} <ChevronUp className="h-4 w-4" />
-            </span>
-          </button>
+          /* دکمهٔ شناور موبایل — اگر ثبت سریع داده شود دو تکه: ثبت یک‌ضربه‌ای + باز کردن سبد */
+          <div className="flex items-stretch gap-2">
+            {onQuickSubmit ? (
+              <button
+                type="button"
+                onClick={onQuickSubmit}
+                disabled={quickSubmitPending}
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-fg shadow-xl disabled:opacity-60"
+              >
+                <Check className="h-4 w-4" />
+                {quickSubmitPending ? "در حال ثبت…" : quickSubmitLabel}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => onOpenChange(true)}
+              className="flex flex-1 items-center justify-between gap-2 rounded-xl border border-border bg-surface px-4 py-3 text-sm font-semibold shadow-xl"
+            >
+              <span className="flex items-center gap-2">
+                <ShoppingCart className="h-4 w-4" />
+                {title} ({formatNumber(count)})
+              </span>
+              <span className="flex items-center gap-2">
+                {formatToman(total)} <ChevronUp className="h-4 w-4" />
+              </span>
+            </button>
+          </div>
         )}
       </div>
     </>
