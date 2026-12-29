@@ -119,30 +119,27 @@ export function IngredientsList({
         actions={<Boxes className="h-4 w-4 text-muted" />}
       />
       <CardBody className="space-y-3">
-        <div className="flex flex-wrap items-start gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <DebouncedSearchInput
             value={text}
             committed={query}
             onChange={setText}
             onCommit={setQuery}
-            label="جست‌وجوی نام ماده"
-            placeholder="مثلاً دانه قهوه، شیر…"
+            placeholder="جست‌وجوی نام ماده…"
             className="min-w-[220px] flex-1 pb-5"
           />
-          <Label className="block text-xs font-normal">
-            <span className="mb-1 block font-medium text-foreground">دسته‌بندی</span>
-            <NativeSelect
-              value={category}
-              onChange={(event) => setCategory(event.target.value)}
-              className="w-full"
-            >
-              <NativeSelectOption value="all">همه دسته‌ها</NativeSelectOption>
-              {categories.map((c) => (
-                <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </Label>
-          <Link href="/inventory" className="mt-6 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+          <NativeSelect
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+            className="w-44"
+            aria-label="دسته‌بندی"
+          >
+            <NativeSelectOption value="all">همه دسته‌ها</NativeSelectOption>
+            {categories.map((c) => (
+              <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <Link href="/inventory" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
             <Boxes className="h-3.5 w-3.5" /> مشاهده و اصلاح موجودی
           </Link>
         </div>

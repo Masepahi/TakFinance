@@ -50,7 +50,7 @@ export function ConfirmActionForm({
   /** برای سازگاری با فراخوانی‌های قدیمی؛ در صفحات مهاجرت‌شده حذف شود */
   buttonClassName?: string;
   buttonVariant?: "destructive" | "outline" | "ghost" | "default" | "secondary" | "link";
-  buttonSize?: "xs" | "sm" | "default" | "lg" | "icon";
+  buttonSize?: "xs" | "sm" | "default" | "lg" | "icon" | "icon-xs" | "icon-sm";
   confirmLabel?: string;
   cancelLabel?: string;
   pendingText?: string;

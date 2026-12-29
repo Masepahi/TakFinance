@@ -35,7 +35,7 @@ interface RecentOrderRow {
     line_total: number | null;
     note: string | null;
   }>;
-  order_payments: Array<{ order_id: string; method_id: string; amount: number }>;
+  order_payments: Array<{ id: string; order_id: string; method_id: string; amount: number }>;
 }
 
 export default function RecentOrdersPage() {
@@ -55,13 +55,17 @@ async function Content() {
 
   // همان قواعد دسترسی صفحه سفارش‌ها: مدیر بدون RLS، کارمند با RLS
   const db = isAdmin ? getAdminClient() : await getServerClient();
-  const [ordersRes, methodsRes] = await Promise.all([
-    // اقلام و پرداخت‌های هر سفارش همراه خود سفارش (بدون N+1)
+  const [ordersRes, methodsRes, productsRes] = await Promise.all([
+    // اقلام و پرداخت‌های هر سفارش همراه خود سفارش (بدون N+1) — شناسه پرداخت برای ویرایش
     db.from("orders")
-      .select("id, type, table_no, status, discount_amount, discount_reason, total, note, placed_at, order_items(id, order_id, product_name, quantity, unit_price, line_total, note), order_payments(order_id, method_id, amount)")
+      .select("id, type, table_no, status, discount_amount, discount_reason, total, note, placed_at, order_items(id, order_id, product_name, quantity, unit_price, line_total, note), order_payments(id, order_id, method_id, amount)")
       .order("placed_at", { ascending: false })
       .limit(RECENT_LIMIT),
     db.from("payment_methods").select("id, name, code, is_active").eq("is_active", true).order("sort_order"),
+    // فهرست محصولات برای پیکر «افزودن قلم» (فقط مدیر)
+    isAdmin
+      ? db.from("products").select("id, name, price, is_active").is("deleted_at", null).order("name")
+      : Promise.resolve({ data: [] }),
   ]);
 
   if (ordersRes.error) {
@@ -76,6 +80,9 @@ async function Content() {
   const paidOrders = orders.filter((o) => o.status === "paid");
   const paidTotal = paidOrders.reduce((s, o) => s + Number(o.total), 0);
   const pendingCount = orders.filter((o) => o.status !== "paid" && o.status !== "canceled").length;
+
+  const products = ((productsRes.data ?? []) as Array<{ id: string; name: string; price: number; is_active: boolean }>)
+    .filter((p) => p.is_active || isAdmin);
 
   return (
     <div className="space-y-4">
@@ -99,6 +106,7 @@ async function Content() {
               isAdmin={isAdmin}
               initialPaymentToken={randomUUID()}
               methods={methods}
+              products={products}
               order={{
                 id: o.id,
                 type: o.type,
@@ -117,7 +125,7 @@ async function Content() {
                   lineTotal: it.line_total,
                   note: it.note,
                 })),
-                payments: (o.order_payments ?? []).map((p) => ({ methodId: p.method_id, amount: p.amount })),
+                payments: (o.order_payments ?? []).map((p) => ({ id: p.id, methodId: p.method_id, amount: p.amount })),
               }}
             />
           ))}

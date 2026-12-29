@@ -7,7 +7,6 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 
@@ -70,7 +69,7 @@ export function InventoryList({
         </Link>
       </div>
       <div className="space-y-2 px-4 py-3 sm:px-5">
-        <div className="flex flex-wrap items-start gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <DebouncedSearchInput
             value={text}
             committed={query}
@@ -79,20 +78,18 @@ export function InventoryList({
             placeholder="جست‌وجوی نام ماده…"
             className="min-w-[220px] flex-1 pb-5"
           />
-          <div className="text-xs">
-            <Label htmlFor="inventory-category" className="mb-1 block">دسته‌بندی</Label>
-            <NativeSelect
-              id="inventory-category"
-              className="w-44"
-              value={category}
-              onChange={(event) => setCategory(event.target.value)}
-            >
-              <option value="all">همه دسته‌ها</option>
-              {categories.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </NativeSelect>
-          </div>
+          <NativeSelect
+            id="inventory-category"
+            className="w-44"
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+            aria-label="دسته‌بندی"
+          >
+            <option value="all">همه دسته‌ها</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </NativeSelect>
         </div>
 
         {visible.length === 0 ? (

@@ -45,12 +45,10 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       <Card>
         <CardBody>
           {/* فرم فیلتر GET است تا بازه (?from/to) در آدرس بماند و قابل اشتراک باشد */}
-          <form method="get" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <JalaliDateInput name="from" defaultValue={monthFrom} label="از تاریخ" />
-            <JalaliDateInput name="to" defaultValue={toKey} label="تا تاریخ" />
-            <div className="flex items-end">
-              <SubmitButton size="sm">محاسبه</SubmitButton>
-            </div>
+          <form method="get" className="flex flex-wrap items-end gap-2">
+            <JalaliDateInput name="from" defaultValue={monthFrom} ariaLabel="از تاریخ" />
+            <JalaliDateInput name="to" defaultValue={toKey} ariaLabel="تا تاریخ" />
+            <SubmitButton size="sm">محاسبه</SubmitButton>
           </form>
         </CardBody>
       </Card>

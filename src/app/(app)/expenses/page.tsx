@@ -8,7 +8,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
 import { KpiCard } from "@/components/ui/kpi-card";
-import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { SortableTable } from "@/components/ui/sortable-table";
 import { SubmitButton } from "@/components/ui/submit-button";
@@ -133,26 +132,20 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
             <CardHeader title="جست‌وجو و فیلتر" actions={<Search className="h-4 w-4 text-muted" />} />
             <CardBody>
               {/* فرم فیلتر GET است تا بازه (?from/to/q/cat) در آدرس بماند و قابل اشتراک باشد */}
-              <form method="get" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-                <JalaliDateInput name="from" defaultValue={fromKey} label="از تاریخ" />
-                <JalaliDateInput name="to" defaultValue={toKey} label="تا تاریخ" />
-                <div className="text-xs">
-                  <Label htmlFor="expense-filter-cat" className="mb-1 block">دسته‌بندی</Label>
-                  <NativeSelect id="expense-filter-cat" name="cat" defaultValue={catCode} className="w-full">
-                    <option value="">همه دسته‌ها</option>
-                    <optgroup label={EXPENSE_KIND_LABELS.fixed}>
-                      {fixedCats.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
-                    </optgroup>
-                    <optgroup label={EXPENSE_KIND_LABELS.variable}>
-                      {variableCats.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
-                    </optgroup>
-                  </NativeSelect>
-                </div>
-                <div className="text-xs">
-                  <Label htmlFor="expense-filter-q" className="mb-1 block">جست‌وجوی عنوان</Label>
-                  <Input id="expense-filter-q" name="q" defaultValue={query} placeholder="مثلاً اجاره" />
-                </div>
-                <div className="flex items-end gap-2">
+              <form method="get" className="grid items-end gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                <JalaliDateInput name="from" defaultValue={fromKey} ariaLabel="از تاریخ" />
+                <JalaliDateInput name="to" defaultValue={toKey} ariaLabel="تا تاریخ" />
+                <NativeSelect id="expense-filter-cat" name="cat" defaultValue={catCode} aria-label="دسته‌بندی هزینه">
+                  <option value="">همه دسته‌ها</option>
+                  <optgroup label={EXPENSE_KIND_LABELS.fixed}>
+                    {fixedCats.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                  </optgroup>
+                  <optgroup label={EXPENSE_KIND_LABELS.variable}>
+                    {variableCats.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                  </optgroup>
+                </NativeSelect>
+                <Input id="expense-filter-q" name="q" defaultValue={query} placeholder="جست‌وجوی عنوان…" aria-label="جست‌وجوی عنوان" />
+                <div className="flex gap-2">
                   <SubmitButton variant="outline" size="sm">اعمال فیلتر</SubmitButton>
                   {(query || catCode || fromKey !== monthStart || toKey !== today) ? (
                     <Button asChild variant="outline" size="sm">
