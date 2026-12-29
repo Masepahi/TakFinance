@@ -136,7 +136,8 @@ describe("کدهای سمت کلاینت/سرور — تاریخ و ویرایش
     expect(orderForm).toContain("placedDate: placedDateKey");
     expect(orderForm).toContain("useState(today)");
     expect(orderForm).toContain("setPlacedDateKey(today)"); // ریست بعد از ثبت موفق
-    expect(orderForm).toContain('label="تاریخ سفارش"');
+    // لیبل نمایشی ندارد (خود فیلد تاریخ را نشان می‌دهد)؛ نام دسترس‌پذیری دارد
+    expect(orderForm).toContain('ariaLabel="تاریخ سفارش"');
   });
 
   it("صفحه سفارش‌ها: تاریخ امروز را به فرم می‌دهد و ردیف‌ها امکانات ویرایش/حذف دارند", () => {

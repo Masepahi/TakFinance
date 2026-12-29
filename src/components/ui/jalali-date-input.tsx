@@ -21,6 +21,7 @@ export function JalaliDateInput({
   name,
   defaultValue,
   label,
+  ariaLabel,
   required = true,
   placeholder = "۱۴۰۵/۰۹/۲۶",
   onKeyChange,
@@ -30,6 +31,8 @@ export function JalaliDateInput({
   /** کلید میلادی پیش‌فرض (yyyy-mm-dd)؛ خالی = امروز */
   defaultValue?: string | null;
   label?: string;
+  /** نام دسترس‌پذیری وقتی لیبل نمایشی نداریم */
+  ariaLabel?: string;
   required?: boolean;
   placeholder?: string;
   /** کلید میلادی معتبر جدید (یا null اگر ورودی نامعتبر شد) */
@@ -57,6 +60,7 @@ export function JalaliDateInput({
         value={text}
         required={required}
         aria-invalid={!valid}
+        aria-label={label ?? ariaLabel ?? placeholder}
         aria-describedby={valid ? undefined : `${id}-error`}
         onChange={(event) => {
           const next = toEnDigits(event.target.value);

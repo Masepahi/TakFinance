@@ -410,7 +410,7 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
               key={placedDateKey}
               name="placedDate"
               defaultValue={placedDateKey}
-              label="تاریخ سفارش"
+              ariaLabel="تاریخ سفارش"
               onKeyChange={(key) => {
                 if (key) setPlacedDateKey(key);
               }}
