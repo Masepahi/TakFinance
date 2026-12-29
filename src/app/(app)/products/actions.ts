@@ -1,17 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth/session";
+import { actionError, actionSuccess, type ActionState } from "@/lib/action-state";
+import { requireAdminAction } from "@/lib/auth/action-guards";
+import { friendlyError } from "@/lib/errors";
 import { formText, isUuid, parseNumberInput } from "@/lib/format/parse";
 import { getAdminClient } from "@/lib/supabase/admin";
-
-async function requireAdmin() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
-  return user;
-}
 
 function refresh() {
   revalidatePath("/products");
@@ -34,37 +28,50 @@ function productPayload(formData: FormData) {
   };
 }
 
-export async function createProductAction(formData: FormData): Promise<void> {
-  await requireAdmin();
+export async function createProductAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdminAction();
   const payload = productPayload(formData);
-  if (payload.name.length < 2) redirect("/products?status=error-name");
-  if (!Number.isFinite(payload.price) || payload.price < 0) redirect("/products?status=error-price");
+  if (payload.name.length < 2) return actionError("نام واردشده کوتاه یا نامعتبر است.");
+  if (!Number.isFinite(payload.price) || payload.price < 0) {
+    return actionError("قیمت باید عددی و نامنفی باشد.");
+  }
   const db = getAdminClient();
   const { error } = await db.from("products").insert(payload);
-  if (error) redirect("/products?status=error-save");
+  if (error) return actionError(friendlyError(error.message, "ذخیره تغییرات ناموفق بود."));
   refresh();
-  redirect("/products?status=product-created");
+  return actionSuccess("محصول جدید ساخته شد.");
 }
 
-export async function updateProductAction(formData: FormData): Promise<void> {
-  await requireAdmin();
+export async function updateProductAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdminAction();
   const id = formText(formData, "id", 40);
-  if (!isUuid(id)) redirect("/products?status=error-invalid");
+  if (!isUuid(id)) return actionError("ورودی نامعتبر است.");
   const payload = productPayload(formData);
-  if (payload.name.length < 2) redirect("/products?status=error-name");
-  if (!Number.isFinite(payload.price) || payload.price < 0) redirect("/products?status=error-price");
+  if (payload.name.length < 2) return actionError("نام واردشده کوتاه یا نامعتبر است.");
+  if (!Number.isFinite(payload.price) || payload.price < 0) {
+    return actionError("قیمت باید عددی و نامنفی باشد.");
+  }
   const db = getAdminClient();
   const { error } = await db.from("products").update(payload).eq("id", id);
-  if (error) redirect("/products?status=error-save");
+  if (error) return actionError(friendlyError(error.message, "ذخیره تغییرات ناموفق بود."));
   refresh();
-  redirect("/products?status=product-updated");
+  return actionSuccess("محصول به‌روزرسانی شد.");
 }
 
-export async function recalcCostsAction(): Promise<void> {
-  await requireAdmin();
+export async function recalcCostsAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdminAction();
   const db = getAdminClient();
   const { error } = await db.rpc("recalc_product_costs");
-  if (error) redirect("/products?status=error-save");
+  if (error) return actionError(friendlyError(error.message, "ذخیره تغییرات ناموفق بود."));
   refresh();
-  redirect("/products?status=costs-recalculated");
+  return actionSuccess("بهای تمام‌شده همه محصولات بازمحاسبه شد.");
 }

@@ -1,12 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
 import Link from "next/link";
 import { Boxes, Pencil, Plus } from "lucide-react";
+import { initialActionState } from "@/lib/action-state";
+import { useActionToast } from "@/lib/client/action-toast";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search";
+import { FormError } from "@/components/ui/form-error";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { SortableTable } from "@/components/ui/sortable-table";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { addPackSizeAction, updateIngredientAction } from "./actions";
 
@@ -28,8 +35,56 @@ export interface IngredientsPack {
 }
 
 const UNIT_LABELS: Record<string, string> = { g: "گرم", ml: "میلی‌لیتر", unit: "عدد" };
-const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
-const btnTiny = "rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground";
+
+/** فرم ویرایش مشخصات یک ماده اولیه (نام، دسته، حد هشدار، فعال/غیرفعال). */
+function IngredientEditForm({ row }: { row: IngredientsListRow }) {
+  const [state, formAction] = useActionState(updateIngredientAction, initialActionState);
+  useActionToast(state);
+
+  return (
+    <form action={formAction} className="space-y-2">
+      <input type="hidden" name="id" value={row.id} />
+      <Input name="name" defaultValue={row.name} required aria-label="نام" />
+      <Input name="category" defaultValue={row.category} list="ingredient-categories" placeholder="دسته‌بندی" aria-label="دسته‌بندی" />
+      <Input name="threshold" defaultValue={row.threshold} dir="ltr" inputMode="decimal" aria-label="حد هشدار" />
+      <Label className="flex items-center gap-1 text-xs font-normal">
+        <input type="checkbox" name="isActive" defaultChecked={row.isActive} className="accent-[var(--color-primary)]" /> فعال
+      </Label>
+      <FormError message={state.error} />
+      <SubmitButton pendingText="در حال ذخیره…" variant="outline" size="sm">ذخیره مشخصات</SubmitButton>
+    </form>
+  );
+}
+
+/** فرم افزودن اندازه بسته‌بندی برای یک ماده (برای خرید با واحد «بسته»). */
+function IngredientPackForm({
+  ingredientId,
+  unit,
+  packs,
+}: {
+  ingredientId: string;
+  unit: string;
+  packs: IngredientsPack[];
+}) {
+  const [state, formAction] = useActionState(addPackSizeAction, initialActionState);
+  useActionToast(state);
+
+  return (
+    <form action={formAction} className="space-y-2 border-t border-border pt-2">
+      <p className="text-[11px] font-semibold text-foreground">اندازه بسته‌بندی</p>
+      <input type="hidden" name="ingredientId" value={ingredientId} />
+      <div className="grid grid-cols-2 gap-2">
+        <Input name="label" placeholder="بسته ۱ کیلویی" required aria-label="نام بسته" />
+        <Input name="baseQuantity" placeholder="مقدار پایه" required dir="ltr" inputMode="decimal" aria-label="مقدار پایه" />
+      </div>
+      <FormError message={state.error} />
+      <SubmitButton pendingText="در حال افزودن…" variant="outline" size="sm"><Plus className="size-3" /> افزودن بسته</SubmitButton>
+      {packs.length > 0 ? (
+        <p className="text-[11px] text-muted">{packs.map((p) => `${p.label} = ${formatNumber(p.base_quantity)} ${UNIT_LABELS[unit]}`).join(" · ")}</p>
+      ) : null}
+    </form>
+  );
+}
 
 /**
  * فهرست مواد اولیه با جست‌وجوی زنده (Debounce، بدون Enter و بدون Reload).
@@ -75,19 +130,19 @@ export function IngredientsList({
             placeholder="مثلاً دانه قهوه، شیر…"
             className="min-w-[220px] flex-1 pb-5"
           />
-          <label className="block text-xs">
+          <Label className="block text-xs font-normal">
             <span className="mb-1 block font-medium text-foreground">دسته‌بندی</span>
-            <select
+            <NativeSelect
               value={category}
               onChange={(event) => setCategory(event.target.value)}
-              className="w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
+              className="w-full"
             >
-              <option value="all">همه دسته‌ها</option>
+              <NativeSelectOption value="all">همه دسته‌ها</NativeSelectOption>
               {categories.map((c) => (
-                <option key={c} value={c}>{c}</option>
+                <NativeSelectOption key={c} value={c}>{c}</NativeSelectOption>
               ))}
-            </select>
-          </label>
+            </NativeSelect>
+          </Label>
           <Link href="/inventory" className="mt-6 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
             <Boxes className="h-3.5 w-3.5" /> مشاهده و اصلاح موجودی
           </Link>
@@ -138,24 +193,8 @@ export function IngredientsList({
                   <details>
                     <summary className="inline-flex cursor-pointer items-center gap-1 text-xs text-primary"><Pencil className="h-3.5 w-3.5" /> ویرایش</summary>
                     <div className="mt-2 w-72 space-y-2 rounded-lg border border-border bg-background p-3">
-                      <form action={updateIngredientAction} className="space-y-2">
-                        <input type="hidden" name="id" value={ing.id} />
-                        <input name="name" defaultValue={ing.name} required className={inputCls} aria-label="نام" />
-                        <input name="category" defaultValue={ing.category} list="ingredient-categories" placeholder="دسته‌بندی" className={inputCls} aria-label="دسته‌بندی" />
-                        <input name="threshold" defaultValue={ing.threshold} dir="ltr" inputMode="decimal" className={inputCls} aria-label="حد هشدار" />
-                        <label className="flex items-center gap-1 text-xs"><input type="checkbox" name="isActive" defaultChecked={ing.isActive} className="accent-[var(--color-primary)]" /> فعال</label>
-                        <button className={btnTiny}>ذخیره مشخصات</button>
-                      </form>
-                      <form action={addPackSizeAction} className="space-y-2 border-t border-border pt-2">
-                        <p className="text-[11px] font-semibold text-foreground">اندازه بسته‌بندی</p>
-                        <input type="hidden" name="ingredientId" value={ing.id} />
-                        <div className="grid grid-cols-2 gap-2">
-                          <input name="label" placeholder="بسته ۱ کیلویی" required className={inputCls} aria-label="نام بسته" />
-                          <input name="baseQuantity" placeholder="مقدار پایه" required dir="ltr" inputMode="decimal" className={inputCls} aria-label="مقدار پایه" />
-                        </div>
-                        <button className={btnTiny}><Plus className="h-3 w-3" /> افزودن بسته</button>
-                        {myPacks.length > 0 ? <p className="text-[11px] text-muted">{myPacks.map((p) => `${p.label} = ${formatNumber(p.base_quantity)} ${UNIT_LABELS[ing.unit]}`).join(" · ")}</p> : null}
-                      </form>
+                      <IngredientEditForm row={ing} />
+                      <IngredientPackForm ingredientId={ing.id} unit={ing.unit} packs={myPacks} />
                     </div>
                   </details>
                 </td>,
