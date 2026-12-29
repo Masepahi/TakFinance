@@ -2,8 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useSyncExternalStore, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useSyncExternalStore,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { ChevronsLeft, ChevronsRight, Coffee } from "lucide-react";
+import {
+  Sidebar as SidebarPrimitive,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+  SidebarProvider,
+  SidebarRail,
+} from "@/components/ui/sidebar";
 import {
   SIDEBAR_COLLAPSED_KEY,
   dashboardNavItem,
@@ -141,12 +155,19 @@ function SidebarLink({ item, pathname, compact }: { item: NavItem; pathname: str
   );
 }
 
+/** عرض منو در حالت باز و جمع‌شده — هماهنگ با متغیرهای SidebarProvider */
+const SIDEBAR_W = "16rem";
+const SIDEBAR_W_ICON = "4.5rem";
+
 /**
- * منوی کناری دسکتاپ (از `lg` به بالا).
+ * منوی کناری دسکتاپ (از `lg` به بالا) روی پرایمیتیوهای shadcn Sidebar.
  *
  * امکانات: گروه‌های بازشونده، بازشدن خودکار گروه صفحه فعال، حالت جمع‌شده
  * (فقط آیکونها) که در localStorage ذخیره می‌شود و عرض Sidebar را از طریق
  * متغیر CSS `--sidebar-w` به چیدمان صفحه اعلام می‌کند.
+ *
+ * جهت: `side="right"` (سمت شروع در RTL) — کلاس‌های border با نسخه منطقی
+ * (`border-e`) هم‌راستا با طراحی قبلی بازنویسی شده‌اند.
  *
  * `footer` یک کامپوننت سمت سرور است که از layout داده می‌شود؛
  * کامپوننت‌های کلاینت نمی‌توانند مستقیماً کامپوننت سمت سرور وارد کنند.
@@ -170,7 +191,7 @@ export function Sidebar({
 
   // اعلام عرض منو به چیدمان صفحه از طریق متغیر CSS
   useEffect(() => {
-    document.documentElement.style.setProperty("--sidebar-w", collapsed ? "4.5rem" : "16rem");
+    document.documentElement.style.setProperty("--sidebar-w", collapsed ? SIDEBAR_W_ICON : SIDEBAR_W);
   }, [collapsed]);
 
   // باز شدن خودکار گروهِ صفحه هنگام جابه‌جایی بین صفحه‌ها
@@ -191,50 +212,70 @@ export function Sidebar({
     setUserOpen((current) => ({ ...current, [title]: !(current[title] ?? false) }));
 
   return (
-    <aside
-      style={{ width: "var(--sidebar-w, 16rem)" }}
-      className="fixed inset-y-0 start-0 z-30 hidden flex-col border-e border-border bg-surface transition-[width] duration-200 ease-out lg:flex"
-    >
-      <div className="flex h-16 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
-        {collapsed ? (
-          <span
-            aria-hidden
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-fg"
-            title={undefined}
-          >
-            <Coffee className="h-4 w-4" />
-          </span>
-        ) : (
-          <BrandMark />
-        )}
-        <button
-          type="button"
-          onClick={() => setSidebarCollapsed(nextCollapsed(collapsed))}
-          aria-label={collapsed ? "باز کردن منو" : "جمع کردن منو"}
-          title={collapsed ? "باز کردن منو" : "جمع کردن منو"}
-          className="rounded-lg p-1.5 text-muted transition-colors hover:bg-neutral-100 hover:text-foreground"
+    /* در زیر `lg` پوسته موبایل (هدر + نوار پایین) نمایش داده می‌شود؛ منوی دسکتاپ مخفی است */
+    <div className="hidden lg:block">
+      <SidebarProvider
+        open={!collapsed}
+        onOpenChange={(value) => setSidebarCollapsed(!value)}
+        className="min-h-0"
+        style={{ "--sidebar-width": SIDEBAR_W, "--sidebar-width-icon": SIDEBAR_W_ICON } as CSSProperties}
+      >
+        <SidebarPrimitive
+          side="right"
+          collapsible="icon"
+          /* border-s پیش‌فرض در RTL به لبهٔ صفحه می‌رود؛ border منطقیِ رو به محتوا */
+          className="border-e data-[side=right]:border-s-0"
         >
-          {collapsed ? <ChevronsRight aria-hidden className="h-4 w-4" /> : <ChevronsLeft aria-hidden className="h-4 w-4" />}
-        </button>
-      </div>
+          <SidebarHeader className="flex h-16 shrink-0 flex-row items-center justify-between gap-2 border-b border-border px-3">
+            {collapsed ? (
+              <span
+                aria-hidden
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-fg"
+              >
+                <Coffee className="h-4 w-4" />
+              </span>
+            ) : (
+              <BrandMark />
+            )}
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed(nextCollapsed(collapsed))}
+              aria-label={collapsed ? "باز کردن منو" : "جمع کردن منو"}
+              title={collapsed ? "باز کردن منو" : "جمع کردن منو"}
+              className="rounded-lg p-1.5 text-muted transition-colors hover:bg-neutral-100 hover:text-foreground"
+            >
+              {collapsed ? <ChevronsRight aria-hidden className="h-4 w-4" /> : <ChevronsLeft aria-hidden className="h-4 w-4" />}
+            </button>
+          </SidebarHeader>
 
-      <nav aria-label="منوی اصلی" className="flex-1 overflow-y-auto px-3 py-4">
-        {/* داشبورد: آیتم مستقل اول منو — بدون گروه و بدون زیرمنو */}
-        {role !== "staff" && role !== "guest" ? (
-          <ul className="mb-4 border-b border-border pb-4">
-            <SidebarLink item={dashboardNavItem} pathname={pathname} compact={collapsed} />
-          </ul>
-        ) : null}
-        <NavGroupSections
-          groups={groups}
-          pathname={pathname}
-          open={open}
-          onToggle={toggle}
-          compact={collapsed}
-        />
-      </nav>
+          <SidebarContent className="px-3 py-4">
+            <nav aria-label="منوی اصلی" className="flex flex-1 flex-col">
+              {/* داشبورد: آیتم مستقل اول منو — بدون گروه و بدون زیرمنو */}
+              {role !== "staff" && role !== "guest" ? (
+                <ul className="mb-4 border-b border-border pb-4">
+                  <SidebarLink item={dashboardNavItem} pathname={pathname} compact={collapsed} />
+                </ul>
+              ) : null}
+              <NavGroupSections
+                groups={groups}
+                pathname={pathname}
+                open={open}
+                onToggle={toggle}
+                compact={collapsed}
+              />
+            </nav>
+          </SidebarContent>
 
-      {collapsed ? null : <div className="shrink-0 border-t border-border px-4 py-3">{footer}</div>}
-    </aside>
+          {collapsed ? null : (
+            <SidebarFooter className="shrink-0 border-t border-border px-4 py-3">{footer}</SidebarFooter>
+          )}
+
+          <SidebarRail
+            aria-label={collapsed ? "باز کردن منو" : "جمع کردن منو"}
+            title={collapsed ? "باز کردن منو" : "جمع کردن منو"}
+          />
+        </SidebarPrimitive>
+      </SidebarProvider>
+    </div>
   );
 }
