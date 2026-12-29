@@ -2,30 +2,28 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { Loader2, LogIn } from "lucide-react";
+import { LogIn } from "lucide-react";
+import { initialActionState } from "@/lib/action-state";
 import { signInAction } from "@/lib/auth/actions";
-import type { SignInState } from "@/lib/auth/types";
+import { Card } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { FormError } from "@/components/ui/form-error";
+import { Input } from "@/components/ui/input";
+import { SubmitButton } from "@/components/ui/submit-button";
 
-const initialState: SignInState = {};
-
+/**
+ * فرم ورود. کارت با Card استاندارد و خطاها با FormError نشان داده می‌شوند؛
+ * redirect موفق ورود در خود اکشن انجام می‌شود (ناوبری واقعی).
+ */
 export function LoginForm() {
-  const [state, formAction, pending] = useActionState(signInAction, initialState);
+  const [state, formAction] = useActionState(signInAction, initialActionState);
 
   return (
-    <form
-      action={formAction}
-      noValidate
-      className="rounded-xl border border-border bg-surface p-5 shadow-card"
-    >
-      <div className="space-y-4">
-        <div>
-          <label
-            htmlFor="login-email"
-            className="mb-1.5 block text-sm font-medium text-foreground"
-          >
-            ایمیل
-          </label>
-          <input
+    <Card className="p-5">
+      <form action={formAction} noValidate className="space-y-4">
+        <Field>
+          <FieldLabel htmlFor="login-email">ایمیل</FieldLabel>
+          <Input
             id="login-email"
             name="email"
             type="email"
@@ -34,55 +32,36 @@ export function LoginForm() {
             inputMode="email"
             required
             placeholder="name@example.com"
-            className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted/60 focus:border-primary focus:outline-none"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label
-            htmlFor="login-password"
-            className="mb-1.5 block text-sm font-medium text-foreground"
-          >
-            رمز عبور
-          </label>
-          <input
+        <Field>
+          <FieldLabel htmlFor="login-password">رمز عبور</FieldLabel>
+          <Input
             id="login-password"
             name="password"
             type="password"
             dir="ltr"
             autoComplete="current-password"
             required
-            className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
           />
-          <div className="mt-1.5 text-end">
-            <Link href="/forgot-password" className="text-xs font-medium text-primary hover:underline">
+          <div className="text-end">
+            <Link
+              href="/forgot-password"
+              className="text-xs font-medium text-primary hover:underline"
+            >
               رمز عبور را فراموش کرده‌اید؟
             </Link>
           </div>
-        </div>
+        </Field>
 
-        {state.error ? (
-          <p
-            role="alert"
-            className="rounded-lg border border-danger/20 bg-danger-soft px-3 py-2 text-xs leading-5 text-danger"
-          >
-            {state.error}
-          </p>
-        ) : null}
+        <FormError message={state.error} />
 
-        <button
-          type="submit"
-          disabled={pending}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {pending ? (
-            <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
-          ) : (
-            <LogIn aria-hidden className="h-4 w-4" />
-          )}
-          {pending ? "در حال ورود…" : "ورود به سیستم"}
-        </button>
-      </div>
-    </form>
+        <SubmitButton variant="default" size="lg" className="w-full" pendingText="در حال ورود…">
+          <LogIn aria-hidden className="h-4 w-4" />
+          ورود به سیستم
+        </SubmitButton>
+      </form>
+    </Card>
   );
 }

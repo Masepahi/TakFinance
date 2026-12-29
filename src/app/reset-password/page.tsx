@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
-import { Coffee, Info, Loader2 } from "lucide-react";
+import { Coffee, Info } from "lucide-react";
 import { APP_NAME, isSupabaseConfigured } from "@/lib/env";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
 import { ResetPasswordForm } from "./reset-password-form";
 
 export const metadata: Metadata = { title: "تغییر رمز عبور" };
@@ -28,26 +31,22 @@ export default function ResetPasswordPage() {
         </div>
 
         {configured ? (
-          <Suspense
-            fallback={
-              <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-8 text-sm text-muted shadow-card">
-                <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> در حال بررسی لینک بازیابی…
-              </div>
-            }
-          >
+          <Suspense fallback={<SuspenseLoader text="در حال بررسی لینک بازیابی…" />}>
             <ResetPasswordForm />
           </Suspense>
         ) : (
-          <div className="rounded-xl border border-border bg-surface p-5 shadow-card">
+          <Card className="p-5">
             <p className="flex items-start gap-2 text-sm text-muted">
               <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
               <span>اتصال Supabase هنوز پیکربندی نشده است؛ تغییر رمز عبور در دسترس نیست.</span>
             </p>
-          </div>
+          </Card>
         )}
 
         <p className="mt-5 text-center text-xs">
-          <Link href="/login" className="font-medium text-primary hover:underline">بازگشت به صفحه ورود</Link>
+          <Button asChild variant="link" size="sm">
+            <Link href="/login">بازگشت به صفحه ورود</Link>
+          </Button>
         </p>
       </div>
     </main>

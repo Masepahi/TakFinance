@@ -1,33 +1,23 @@
 import { Suspense } from "react";
-import { Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
 import { UsersContent } from "./users-content";
 
 export const metadata = {
   title: "کاربران و دسترسی‌ها",
 };
 
-export default function UsersPage({ searchParams }: PageProps<"/users">) {
+export default function UsersPage() {
   return (
     <>
       <PageHeader
         title="کاربران و دسترسی‌ها"
         description="مدیریت نقش‌ها و سطوح دسترسی تیم"
-       
       />
 
-      <Suspense fallback={<UsersFallback />}>
-        <UsersContent searchParams={searchParams} />
+      <Suspense fallback={<SuspenseLoader text="در حال بارگذاری فهرست کاربران…" />}>
+        <UsersContent />
       </Suspense>
     </>
-  );
-}
-
-function UsersFallback() {
-  return (
-    <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted">
-      <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
-      در حال بارگذاری فهرست کاربران…
-    </div>
   );
 }

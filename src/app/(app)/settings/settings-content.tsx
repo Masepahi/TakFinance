@@ -1,12 +1,5 @@
 import { redirect } from "next/navigation";
-import {
-  CircleAlert,
-  CircleCheck,
-  CreditCard,
-  Info,
-  Power,
-  PowerOff,
-} from "lucide-react";
+import { CreditCard, Info, Power, PowerOff } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { AccessDenied } from "@/components/ui/access-denied";
@@ -19,6 +12,7 @@ import { getServerClient } from "@/lib/supabase/server";
 import { PaymentMethodForm } from "./payment-method-form";
 import { SettingsForm } from "./settings-form";
 import { togglePaymentMethodAction } from "./actions";
+import { SettingsActionForm } from "./settings-action-form";
 
 interface SettingsRow {
   cafe_name: string;
@@ -35,24 +29,7 @@ interface PaymentMethodRow {
   sort_order: number;
 }
 
-const STATUS_MESSAGES: Record<
-  string,
-  { tone: "success" | "danger"; text: string }
-> = {
-  "settings-saved": { tone: "success", text: "تنظیمات کافه ذخیره شد." },
-  "payment-created": { tone: "success", text: "روش پرداخت جدید اضافه شد." },
-  "payment-toggled": { tone: "success", text: "وضعیت روش پرداخت به‌روزرسانی شد." },
-  "error-denied": { tone: "danger", text: "شما اجازه انجام این عملیات را ندارید." },
-  "error-invalid": { tone: "danger", text: "ورودی نامعتبر است." },
-  "error-not-found": { tone: "danger", text: "روش پرداخت موردنظر پیدا نشد." },
-  "error-save": { tone: "danger", text: "ذخیره تغییرات ناموفق بود." },
-};
-
-export async function SettingsContent({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export async function SettingsContent() {
   if (!isSupabaseConfigured) {
     return (
       <UnconfiguredNotice
@@ -71,10 +48,6 @@ export async function SettingsContent({
       <AccessDenied description="فقط مدیر سیستم می‌تواند تنظیمات کافه را ببیند و تغییر دهد." />
     );
   }
-
-  const params = await searchParams;
-  const statusKey = typeof params.status === "string" ? params.status : "";
-  const statusMessage = STATUS_MESSAGES[statusKey];
 
   const supabase = await getServerClient();
   const [settingsResult, methodsResult] = await Promise.all([
@@ -114,24 +87,6 @@ export async function SettingsContent({
 
   return (
     <div className="space-y-4">
-      {statusMessage ? (
-        <div
-          role="status"
-          className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm ${
-            statusMessage.tone === "success"
-              ? "border-success/20 bg-success-soft text-success"
-              : "border-danger/20 bg-danger-soft text-danger"
-          }`}
-        >
-          {statusMessage.tone === "success" ? (
-            <CircleCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-          ) : (
-            <CircleAlert aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-          )}
-          <span>{statusMessage.text}</span>
-        </div>
-      ) : null}
-
       <Card>
         <CardHeader
           title="اطلاعات پایه کافه"
@@ -177,12 +132,13 @@ export async function SettingsContent({
                   </div>
                 </div>
 
-                <form action={togglePaymentMethodAction}>
+                <SettingsActionForm action={togglePaymentMethodAction}>
                   <input type="hidden" name="methodId" value={method.id} />
                   <SubmitButton
                     type="submit"
+                    variant="outline"
+                    size="xs"
                     pendingText="در حال تغییر…"
-                    className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-muted hover:border-border-strong hover:text-foreground"
                   >
                     {method.is_active ? (
                       <>
@@ -196,7 +152,7 @@ export async function SettingsContent({
                       </>
                     )}
                   </SubmitButton>
-                </form>
+                </SettingsActionForm>
               </li>
             ))}
           </ul>

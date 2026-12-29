@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Coffee, Info } from "lucide-react";
+import { Card } from "@/components/ui/card";
 import { APP_NAME, isSupabaseConfigured } from "@/lib/env";
 import { APP_VERSION } from "@/lib/version";
 import { LoginForm } from "./login-form";
@@ -41,7 +42,7 @@ export default function LoginPage() {
         {configured ? (
           <LoginForm />
         ) : (
-          <div className="rounded-xl border border-border bg-surface p-5 shadow-card">
+          <Card className="p-5">
             <div className="flex items-start gap-2.5">
               <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
               <div className="space-y-2 text-sm text-muted">
@@ -65,7 +66,7 @@ export default function LoginPage() {
                 </p>
               </div>
             </div>
-          </div>
+          </Card>
         )}
 
         <p className="mt-6 text-center text-[11px] text-muted" dir="ltr">

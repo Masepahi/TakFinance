@@ -2,15 +2,17 @@
 
 /**
  * Server Actions تنظیمات کافه — فقط مدیر سیستم.
- * کنترل دسترسی در سرور + RLS (سیاست‌های settings و payment_methods) روی هم.
+ * کنترل دسترسی در سرور (requireAdminAction) + RLS (سیاست‌های settings و
+ * payment_methods) روی هم. نتیجهٔ همهٔ اکشن‌ها `ActionState` است و feedback با
+ * toast نشان داده می‌شود.
+ *
+ * روش‌های پرداخت حذف نمی‌شوند — فقط فعال/غیرفعال (سفارش‌های قبلی سالم می‌مانند).
  */
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { actionError, actionSuccess, type ActionState } from "@/lib/action-state";
+import { requireAdminAction } from "@/lib/auth/action-guards";
 import { logAudit } from "@/lib/auth/audit";
-import { canManageSettings } from "@/lib/auth/roles";
-import { getCurrentUser } from "@/lib/auth/session";
-import type { SettingsActionState } from "@/lib/auth/types";
 import { getServerClient } from "@/lib/supabase/server";
 
 const PAYMENT_CODE_PATTERN = /^[a-z][a-z0-9_]{1,29}$/;
@@ -19,12 +21,10 @@ const UUID_PATTERN =
 
 /** به‌روزرسانی اطلاعات پایه کافه. */
 export async function updateSettingsAction(
-  _previous: SettingsActionState,
+  _previous: ActionState,
   formData: FormData,
-): Promise<SettingsActionState> {
-  const actor = await getCurrentUser();
-  if (!actor) return { error: "نشست شما معتبر نیست؛ دوباره وارد شوید." };
-  if (!canManageSettings(actor.role)) return { error: "دسترسی غیرمجاز." };
+): Promise<ActionState> {
+  const actor = await requireAdminAction();
 
   const cafeName = String(formData.get("cafeName") ?? "").trim();
   const lowStockAlertValue = formData.get("lowStockAlert");
@@ -32,10 +32,10 @@ export async function updateSettingsAction(
     lowStockAlertValue === "on" || lowStockAlertValue === "true";
 
   if (cafeName.length < 2) {
-    return { error: "نام کافه را کامل وارد کنید (حداقل ۲ کاراکتر)." };
+    return actionError("نام کافه را کامل وارد کنید (حداقل ۲ کاراکتر).");
   }
   if (cafeName.length > 80) {
-    return { error: "نام کافه نباید بیش از ۸۰ کاراکتر باشد." };
+    return actionError("نام کافه نباید بیش از ۸۰ کاراکتر باشد.");
   }
 
   try {
@@ -52,14 +52,14 @@ export async function updateSettingsAction(
 
     if (error) {
       console.error("updateSettings failed:", error.message);
-      return { error: "ذخیره تنظیمات ناموفق بود. دوباره تلاش کنید." };
+      return actionError("ذخیره تنظیمات ناموفق بود. دوباره تلاش کنید.");
     }
   } catch (error) {
     console.error(
       "updateSettingsAction failed:",
       error instanceof Error ? error.message : "unknown error",
     );
-    return { error: "ارتباط با پایگاه داده برقرار نشد." };
+    return actionError("ارتباط با پایگاه داده برقرار نشد.");
   }
 
   await logAudit({
@@ -70,17 +70,15 @@ export async function updateSettingsAction(
 
   revalidatePath("/settings");
   revalidatePath("/");
-  redirect("/settings?status=settings-saved");
+  return actionSuccess("تنظیمات کافه ذخیره شد.");
 }
 
 /** افزودن روش پرداخت جدید. */
 export async function createPaymentMethodAction(
-  _previous: SettingsActionState,
+  _previous: ActionState,
   formData: FormData,
-): Promise<SettingsActionState> {
-  const actor = await getCurrentUser();
-  if (!actor) return { error: "نشست شما معتبر نیست؛ دوباره وارد شوید." };
-  if (!canManageSettings(actor.role)) return { error: "دسترسی غیرمجاز." };
+): Promise<ActionState> {
+  await requireAdminAction();
 
   const name = String(formData.get("name") ?? "").trim();
   const rawCode = String(formData.get("code") ?? "").trim().toLowerCase();
@@ -89,7 +87,7 @@ export async function createPaymentMethodAction(
   const sortOrder = Number.isFinite(sortOrderRaw) ? sortOrderRaw : 0;
 
   if (name.length < 2 || name.length > 40) {
-    return { error: "نام روش پرداخت باید بین ۲ تا ۴۰ کاراکتر باشد." };
+    return actionError("نام روش پرداخت باید بین ۲ تا ۴۰ کاراکتر باشد.");
   }
 
   try {
@@ -102,10 +100,10 @@ export async function createPaymentMethodAction(
 
     if (error) {
       if (error.code === "23505") {
-        return { error: "این کد قبلاً برای روش پرداخت دیگری استفاده شده است." };
+        return actionError("این کد قبلاً برای روش پرداخت دیگری استفاده شده است.");
       }
       console.error("createPaymentMethod failed:", error.message);
-      return { error: "افزودن روش پرداخت ناموفق بود." };
+      return actionError("افزودن روش پرداخت ناموفق بود.");
     }
 
     await logAudit({
@@ -119,22 +117,23 @@ export async function createPaymentMethodAction(
       "createPaymentMethodAction failed:",
       error instanceof Error ? error.message : "unknown error",
     );
-    return { error: "ارتباط با پایگاه داده برقرار نشد." };
+    return actionError("ارتباط با پایگاه داده برقرار نشد.");
   }
 
   revalidatePath("/settings");
-  redirect("/settings?status=payment-created");
+  return actionSuccess("روش پرداخت جدید اضافه شد.");
 }
 
 /** فعال / غیرفعال کردن روش پرداخت (حذف انجام نمی‌شود تا سفارش‌های قبلی سالم بمانند). */
-export async function togglePaymentMethodAction(formData: FormData): Promise<void> {
-  const actor = await getCurrentUser();
-  if (!actor) redirect("/login");
-  if (!canManageSettings(actor.role)) redirect("/settings?status=error-denied");
+export async function togglePaymentMethodAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdminAction();
 
   const methodId = String(formData.get("methodId") ?? "");
   if (!UUID_PATTERN.test(methodId)) {
-    redirect("/settings?status=error-invalid");
+    return actionError("ورودی نامعتبر است.");
   }
 
   const supabase = await getServerClient();
@@ -145,7 +144,7 @@ export async function togglePaymentMethodAction(formData: FormData): Promise<voi
     .maybeSingle<{ name: string; code: string; is_active: boolean }>();
 
   if (readError || !before) {
-    redirect("/settings?status=error-not-found");
+    return actionError("روش پرداخت موردنظر پیدا نشد.");
   }
 
   const nextActive = !before.is_active;
@@ -156,7 +155,8 @@ export async function togglePaymentMethodAction(formData: FormData): Promise<voi
     .eq("id", methodId);
 
   if (updateError) {
-    redirect("/settings?status=error-save");
+    console.error("togglePaymentMethod failed:", updateError.message);
+    return actionError("ذخیره تغییرات ناموفق بود.");
   }
 
   await logAudit({
@@ -168,5 +168,5 @@ export async function togglePaymentMethodAction(formData: FormData): Promise<voi
   });
 
   revalidatePath("/settings");
-  redirect("/settings?status=payment-toggled");
+  return actionSuccess("وضعیت روش پرداخت به‌روزرسانی شد.");
 }
