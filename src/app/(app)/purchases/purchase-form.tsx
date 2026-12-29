@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useActionState, useSyncExternalStore } from "react";
-import { Pencil, Search, ShoppingCart, Trash2, Wheat } from "lucide-react";
+import { ChevronDown, FileText, Pencil, Search, Settings2, ShoppingCart, Trash2, Wheat } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ChipGroup } from "@/components/ui/chip-group";
 import { FormError } from "@/components/ui/form-error";
 import { Input } from "@/components/ui/input";
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
@@ -149,6 +150,12 @@ export function PurchaseForm({
   const purchaseDateKey = dateState ?? restored?.purchaseDateKey ?? today;
   const [errorState, setError] = useState("");
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  /** فیلدهای پیشرفته هر ردیف سبد (قیمت واحد، واحد، بسته‌بندی) — پیش‌فرض بسته */
+  const [advancedRows, setAdvancedRows] = useState<Record<string, boolean>>({});
+  const toggleRowAdvanced = (key: string) =>
+    setAdvancedRows((cur) => ({ ...cur, [key]: !cur[key] }));
+  /** بخش «جزئیات فاکتور» (شماره فاکتور، ارسال، تخفیف، یادداشت‌ها) — پیش‌فرض بسته */
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
   // روش پرداخت: پیش‌فرض اولین روش فهرست (کارت‌خوان طبق ترتیب جدید)
   const [methodId, setMethodId] = useState(paymentMethods[0]?.id ?? "");
   const formRef = useRef<HTMLFormElement | null>(null);
@@ -463,6 +470,18 @@ export function PurchaseForm({
                     onDecrement={() => changeQty(line.key, -1)}
                     onIncrement={() => changeQty(line.key, 1)}
                   />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    aria-label="تنظیمات ردیف"
+                    title="واحد، بسته‌بندی و قیمت واحد"
+                    aria-expanded={Boolean(advancedRows[line.key])}
+                    onClick={() => toggleRowAdvanced(line.key)}
+                    className={advancedRows[line.key] ? "border-primary text-primary" : undefined}
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                  </Button>
                   {ing ? (
                     <Button
                       type="button"
@@ -511,6 +530,8 @@ export function PurchaseForm({
                   </div>
                 </div>
               ) : null}
+              {/* فیلدهای اصلی هر ردیف — مقدار + مبلغ کل (قیمت واحد خودکار حساب می‌شود)؛
+                  واحد/بسته‌بندی/قیمت واحد پشت دکمهٔ تنظیمات ردیف */}
               <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
                 <label className="rounded-md border border-primary/30 bg-primary-soft/40 px-1.5 py-1"><span className="mb-1 block font-medium">مبلغ کل قلم (تومان)</span>
                   <Input
@@ -521,30 +542,34 @@ export function PurchaseForm({
                     placeholder="مثلاً 1800000"
                   />
                 </label>
-                <label><span className="mb-1 block">قیمت هر {UNIT_LABEL[line.unit]}</span>
-                  <Input dir="ltr" inputMode="decimal" value={line.unit_price} onChange={(e) => updateLinePrice(line.key, e.target.value)} placeholder="خودکار از مبلغ ÷ مقدار" />
-                </label>
                 <label><span className="mb-1 block">مقدار ({UNIT_LABEL[line.unit]})</span>
                   <Input dir="ltr" inputMode="decimal" value={line.quantity} onChange={(e) => updateLine(line.key, { quantity: e.target.value })} />
                 </label>
-                <label><span className="mb-1 block">واحد</span>
-                  <NativeSelect value={line.unit} onChange={(e) => updateLine(line.key, { unit: e.target.value as PurchaseUnit, pack_size_id: e.target.value === "pack" ? line.pack_size_id : "" })} className="w-full">
-                    {units.map((u) => <option key={u} value={u}>{UNIT_LABEL[u]}</option>)}
-                  </NativeSelect>
-                </label>
-                <label><span className="mb-1 block">بسته‌بندی</span>
-                  <NativeSelect value={line.pack_size_id} onChange={(e) => updateLine(line.key, { pack_size_id: e.target.value, unit: e.target.value ? "pack" : baseUnit })} className="w-full">
-                    <option value="">{line.unit === "pack" ? "انتخاب بسته (الزامی)" : "بدون بسته"}</option>
-                    {packs.map((p) => <option key={p.id} value={p.id}>{p.label} ({formatNumber(p.base_quantity)} {UNIT_LABEL[baseUnit]})</option>)}
-                  </NativeSelect>
-                </label>
-                {line.unit === "pack" ? (
-                  <label className="col-span-2"><span className="mb-1 block">تعداد بسته</span>
-                    <Input dir="ltr" inputMode="numeric" value={line.package_count} onChange={(e) => updateLine(line.key, { package_count: e.target.value })} />
-                    {pack ? <span className="mt-0.5 block text-muted">هر بسته {formatNumber(pack.base_quantity)} {UNIT_LABEL[baseUnit]}</span> : null}
-                  </label>
-                ) : null}
               </div>
+              {advancedRows[line.key] ? (
+                <div className="mt-2 grid grid-cols-2 gap-2 rounded-md border border-border bg-surface p-2 text-[11px]">
+                  <label><span className="mb-1 block">قیمت هر {UNIT_LABEL[line.unit]}</span>
+                    <Input dir="ltr" inputMode="decimal" value={line.unit_price} onChange={(e) => updateLinePrice(line.key, e.target.value)} placeholder="خودکار از مبلغ ÷ مقدار" />
+                  </label>
+                  <label><span className="mb-1 block">واحد</span>
+                    <NativeSelect value={line.unit} onChange={(e) => updateLine(line.key, { unit: e.target.value as PurchaseUnit, pack_size_id: e.target.value === "pack" ? line.pack_size_id : "" })} className="w-full">
+                      {units.map((u) => <option key={u} value={u}>{UNIT_LABEL[u]}</option>)}
+                    </NativeSelect>
+                  </label>
+                  <label><span className="mb-1 block">بسته‌بندی</span>
+                    <NativeSelect value={line.pack_size_id} onChange={(e) => updateLine(line.key, { pack_size_id: e.target.value, unit: e.target.value ? "pack" : baseUnit })} className="w-full">
+                      <option value="">{line.unit === "pack" ? "انتخاب بسته (الزامی)" : "بدون بسته"}</option>
+                      {packs.map((p) => <option key={p.id} value={p.id}>{p.label} ({formatNumber(p.base_quantity)} {UNIT_LABEL[baseUnit]})</option>)}
+                    </NativeSelect>
+                  </label>
+                  {line.unit === "pack" ? (
+                    <label><span className="mb-1 block">تعداد بسته</span>
+                      <Input dir="ltr" inputMode="numeric" value={line.package_count} onChange={(e) => updateLine(line.key, { package_count: e.target.value })} />
+                      {pack ? <span className="mt-0.5 block text-muted">هر بسته {formatNumber(pack.base_quantity)} {UNIT_LABEL[baseUnit]}</span> : null}
+                    </label>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           );
         })}
@@ -555,15 +580,10 @@ export function PurchaseForm({
         ) : null}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-background p-3 text-xs">
-        <label><span className="mb-1 block font-medium">هزینه ارسال</span><Input dir="ltr" inputMode="decimal" name="shippingAmount" value={shipping} onChange={(e) => setShipping(e.target.value)} placeholder="۰" /></label>
-        <label><span className="mb-1 block font-medium">تخفیف فاکتور</span><Input dir="ltr" inputMode="decimal" name="discountAmount" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="۰" /></label>
-      </div>
-
       <div className="space-y-1 rounded-lg border border-border bg-background p-3 text-xs">
         <div className="flex justify-between"><span>جمع اقلام</span><span>{formatToman(itemsTotal)}</span></div>
-        <div className="flex justify-between"><span>ارسال</span><span>{formatToman(shippingNum)}</span></div>
-        <div className="flex justify-between"><span>تخفیف</span><span className="text-danger">{formatToman(discountNum)}</span></div>
+        {shippingNum > 0 ? <div className="flex justify-between"><span>ارسال</span><span>{formatToman(shippingNum)}</span></div> : null}
+        {discountNum > 0 ? <div className="flex justify-between"><span>تخفیف</span><span className="text-danger">{formatToman(discountNum)}</span></div> : null}
         <div className="flex justify-between text-sm font-semibold"><span>مبلغ نهایی</span><span>{formatToman(finalTotal)}</span></div>
       </div>
 
@@ -590,7 +610,7 @@ export function PurchaseForm({
         {categories.map((c) => <option key={c} value={c} />)}
       </datalist>
       <div className="space-y-3">
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           <JalaliDateInput
             key={purchaseDateKey}
             name="purchaseDate"
@@ -600,7 +620,6 @@ export function PurchaseForm({
               if (key) setPurchaseDateKey(key);
             }}
           />
-          <label className="text-xs"><span className="mb-1 block font-medium">شماره فاکتور</span><Input name="invoiceNo" maxLength={60} value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} /></label>
           <div className="text-xs">
             <span className="mb-1 block font-medium">جستجوی قلم</span>
             <div className="relative">
@@ -684,19 +703,53 @@ export function PurchaseForm({
           )}
         />
 
-        <label className="block text-xs"><span className="mb-1 block font-medium">یادداشت خرید (اختیاری)</span><Input name="note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+        <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
+          <span className="block font-medium">روش پرداخت</span>
+          <input type="hidden" name="paymentMethodId" value={methodId} />
+          <ChipGroup
+            ariaLabel="روش پرداخت خرید"
+            value={methodId}
+            onValueChange={(v) => setMethodId(v)}
+            options={[
+              { value: "", label: "بدون پرداخت (نسیه)" },
+              ...paymentMethods.map((m) => ({ value: m.id, label: m.name })),
+            ]}
+          />
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label><span className="mb-1 block font-medium">مبلغ پرداختی (تومان)</span>
+              <Input name="paidAmount" dir="ltr" inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={formatNumber(finalTotal)} />
+            </label>
+            <p className="flex items-end text-[11px] text-muted">
+              {methodId
+                ? `پرداخت کامل به‌صورت خودکار پیشنهاد می‌شود: ${formatToman(finalTotal)}`
+                : "بدون ثبت پرداخت — فاکتور نسیه ثبت می‌شود."}
+            </p>
+          </div>
+        </div>
 
-        <div className="grid gap-2 rounded-lg border border-border bg-background p-3 text-xs sm:grid-cols-3">
-          <label><span className="mb-1 block font-medium">روش پرداخت</span>
-            <NativeSelect name="paymentMethodId" value={methodId} onChange={(e) => setMethodId(e.target.value)} className="w-full">
-              <option value="">بدون پرداخت (نسیه)</option>
-              {paymentMethods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </NativeSelect>
-          </label>
-          <label><span className="mb-1 block font-medium">مبلغ پرداختی (تومان)</span>
-            <Input name="paidAmount" dir="ltr" inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder={formatNumber(finalTotal)} />
-          </label>
-          <label><span className="mb-1 block font-medium">توضیح پرداخت / یادداشت فاکتور</span><Input name="paymentNote" maxLength={200} value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} /></label>
+        {/* جزئیات فاکتور — فیلدهای کم‌استفاده جمع‌شده؛ با hidden در DOM می‌مانند
+            تا مقادیر نام‌دار (name) در ارسال فرم از دست نروند */}
+        <div className="rounded-lg border border-border bg-background">
+          <button
+            type="button"
+            className="flex w-full items-center justify-between px-3 py-2 text-xs font-semibold"
+            aria-expanded={invoiceOpen}
+            onClick={() => setInvoiceOpen((v) => !v)}
+          >
+            <span className="flex items-center gap-1.5">
+              <FileText className="h-3.5 w-3.5" /> جزئیات فاکتور
+            </span>
+            <ChevronDown className={`h-4 w-4 transition-transform ${invoiceOpen ? "rotate-180" : ""}`} />
+          </button>
+          <div className="space-y-2 border-t border-border p-3 text-xs" hidden={!invoiceOpen}>
+            <div className="grid grid-cols-2 gap-2">
+              <label><span className="mb-1 block font-medium">شماره فاکتور</span><Input name="invoiceNo" maxLength={60} value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} /></label>
+              <label><span className="mb-1 block font-medium">هزینه ارسال</span><Input dir="ltr" inputMode="decimal" name="shippingAmount" value={shipping} onChange={(e) => setShipping(e.target.value)} placeholder="۰" /></label>
+              <label><span className="mb-1 block font-medium">تخفیف فاکتور</span><Input dir="ltr" inputMode="decimal" name="discountAmount" value={discount} onChange={(e) => setDiscount(e.target.value)} placeholder="۰" /></label>
+              <label><span className="mb-1 block font-medium">یادداشت خرید</span><Input name="note" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+            </div>
+            <label className="block"><span className="mb-1 block font-medium">توضیح پرداخت / یادداشت فاکتور</span><Input name="paymentNote" maxLength={200} value={paymentNote} onChange={(e) => setPaymentNote(e.target.value)} /></label>
+          </div>
         </div>
       </div>
 
