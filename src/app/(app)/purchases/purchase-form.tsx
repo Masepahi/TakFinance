@@ -182,7 +182,8 @@ export function PurchaseForm({
   }, [allIngredients, category, search]);
 
   const addIngredient = (ing: PurchaseIngredient) => {
-    setLines(addIngredientToCart(lines, ing, nextLineKey(ing.id)));
+    // آپدیت تابعی تا دو کلیک پشت‌سرهم، مقدار قبلی را از دست ندهد
+    setLines((cur) => addIngredientToCart(cur ?? restored?.lines ?? [], ing, nextLineKey(ing.id)));
   };
 
   /** ثبت سریع قلم جدید و افزودن فوری آن به سبد خرید */
@@ -329,6 +330,12 @@ export function PurchaseForm({
   });
   const validLines = converted.filter((x) => !x.res.error && x.res.quantity > 0);
   const invalidCount = converted.filter((x) => Boolean(x.res.error)).length;
+  /** جمع مقدار انتخاب‌شدهٔ هر قلم در سبد (بر حسب واحد پایه) — برای نشان تعداد روی کارت */
+  const selectedQty = new Map<string, number>();
+  for (const x of converted) {
+    const qty = x.res.error ? Number(x.line.quantity) || 0 : x.res.quantity;
+    if (qty > 0) selectedQty.set(x.line.ingredient_id, (selectedQty.get(x.line.ingredient_id) ?? 0) + qty);
+  }
   const itemsTotal = validLines.reduce((s, x) => s + x.res.line_total, 0);
   const shippingNum = Math.max(Number(shipping) || 0, 0);
   const discountNum = Math.max(Number(discount) || 0, 0);
@@ -544,10 +551,12 @@ export function PurchaseForm({
             }}
           />
           <label className="text-xs"><span className="mb-1 block font-medium">شماره فاکتور</span><input name="invoiceNo" maxLength={60} value={invoiceNo} onChange={(e) => setInvoiceNo(e.target.value)} className={inputCls} /></label>
-          <div className="relative text-xs">
+          <div className="text-xs">
             <span className="mb-1 block font-medium">جستجوی قلم</span>
-            <Search className="pointer-events-none absolute end-2.5 top-[2.1rem] h-4 w-4 text-muted" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="نام ماده اولیه…" className={`${inputCls} pe-8`} />
+            <div className="relative">
+              <Search className="pointer-events-none absolute end-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+              <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="نام ماده اولیه…" className={`${inputCls} pe-8`} />
+            </div>
           </div>
         </div>
 
@@ -607,12 +616,26 @@ export function PurchaseForm({
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-          {visible.map((ing) => (
-            <button key={ing.id} type="button" onClick={() => addIngredient(ing)} className="flex min-h-[64px] flex-col items-start justify-between gap-1 rounded-xl border border-border bg-surface p-3 text-start shadow-card transition-colors hover:border-primary hover:bg-primary-soft active:scale-[0.99]">
-              <span className="line-clamp-2 text-sm font-semibold text-foreground">{ing.name}</span>
-              <span className="text-[11px] text-muted">واحد پایه: {UNIT_LABEL[ing.unit] ?? ing.unit}{ing.averageCost > 0 ? ` · ${formatToman(ing.averageCost)}` : ""}</span>
-            </button>
-          ))}
+          {visible.map((ing) => {
+            const selectedQtyValue = selectedQty.get(ing.id) ?? 0;
+            const selected = selectedQtyValue > 0;
+            return (
+              <button
+                key={ing.id}
+                type="button"
+                onClick={() => addIngredient(ing)}
+                className={`relative flex min-h-[64px] flex-col items-start justify-between gap-1 rounded-xl border p-3 text-start shadow-card transition-colors active:scale-[0.99] ${selected ? "border-primary bg-primary-soft ring-1 ring-primary/40" : "border-border bg-surface hover:border-primary hover:bg-primary-soft"}`}
+              >
+                {selected ? (
+                  <span className="absolute top-1.5 end-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-4 text-primary-fg">
+                    {formatNumber(selectedQtyValue, { fractionDigits: 3 })} {UNIT_LABEL[ing.unit] ?? ing.unit}
+                  </span>
+                ) : null}
+                <span className="line-clamp-2 pe-9 text-sm font-semibold text-foreground">{ing.name}</span>
+                <span className="text-[11px] text-muted">واحد پایه: {UNIT_LABEL[ing.unit] ?? ing.unit}{ing.averageCost > 0 ? ` · ${formatToman(ing.averageCost)}` : ""}</span>
+              </button>
+            );
+          })}
           {visible.length === 0 ? <p className="col-span-full rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted">قلمی یافت نشد.</p> : null}
         </div>
 
@@ -632,15 +655,17 @@ export function PurchaseForm({
         </div>
       </div>
 
-      <aside className="hidden lg:block">
-        <div className="sticky top-4 rounded-xl border border-border bg-surface p-3 shadow-card">
-          <h3 className="mb-2 flex items-center justify-between text-sm font-bold"><span>سبد خرید</span><span className="text-xs font-normal text-muted">{formatNumber(lines.length)} قلم · {formatToman(finalTotal)}</span></h3>
-          {cartPanel}
-        </div>
-      </aside>
+      {lines.length === 0 ? null : (
+        <aside className="hidden lg:block">
+          <div className="sticky top-4 rounded-xl border border-border bg-surface p-3 shadow-card">
+            <h3 className="mb-2 flex items-center justify-between text-sm font-bold"><span>سبد خرید</span><span className="text-xs font-normal text-muted">{formatNumber(lines.length)} قلم · {formatToman(finalTotal)}</span></h3>
+            {cartPanel}
+          </div>
+        </aside>
+      )}
 
       <div className="fixed inset-x-0 bottom-16 z-30 px-3 lg:hidden">
-        {mobileCartOpen ? (
+        {mobileCartOpen && lines.length > 0 ? (
           <div className="max-h-[72vh] overflow-y-auto rounded-t-2xl border border-border bg-surface p-3 shadow-2xl">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-sm font-bold">سبد خرید ({formatNumber(lines.length)})</h3>
@@ -648,12 +673,12 @@ export function PurchaseForm({
             </div>
             {cartPanel}
           </div>
-        ) : (
+        ) : lines.length > 0 ? (
           <button type="button" onClick={() => setMobileCartOpen(true)} className="flex w-full items-center justify-between rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-fg shadow-xl">
             <span className="flex items-center gap-2"><ShoppingCart className="h-4 w-4" />سبد خرید ({formatNumber(lines.length)})</span>
             <span className="flex items-center gap-2">{formatToman(finalTotal)} <ChevronUp className="h-4 w-4" /></span>
           </button>
-        )}
+        ) : null}
       </div>
     </form>
   );

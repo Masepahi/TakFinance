@@ -76,6 +76,12 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
   const discountNum = discountCalc.discount;
   const total = discountCalc.total;
   const cartCount = cart.reduce((s, l) => s + l.quantity, 0);
+  /** جمع تعداد انتخاب‌شدهٔ هر محصول در سبد — برای نشان تعداد روی کارت محصول */
+  const selectedQty = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const l of cart) map.set(l.product_id, (map.get(l.product_id) ?? 0) + l.quantity);
+    return map;
+  }, [cart]);
   const splitPaid = Object.values(splitAmounts).reduce((s, v) => s + (Number(v) || 0), 0);
   const remaining = total - splitPaid;
   const topQty = useMemo(() => new Map(topSellers.map((t) => [t.product_id, t.quantity])), [topSellers]);
@@ -352,15 +358,29 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-          {visibleProducts.map((p) => (
-            <button key={p.id} type="button" onClick={() => addProduct(p.id)} className="flex min-h-[70px] flex-col items-start justify-between gap-1 rounded-xl border border-border bg-surface p-3 text-start shadow-card transition-colors hover:border-primary hover:bg-primary-soft active:scale-[0.99]">
-              <span className="line-clamp-2 text-sm font-semibold text-foreground">{p.name}</span>
-              <span className="flex w-full items-center justify-between gap-1 text-xs font-medium text-primary">
-                <span>{formatToman(p.price)}</span>
-                {categoryId === "top" && topQty.get(p.id) ? <span className="text-[10px] font-normal text-muted">{formatNumber(topQty.get(p.id) ?? 0)} فروش</span> : null}
-              </span>
-            </button>
-          ))}
+          {visibleProducts.map((p) => {
+            const selectedQtyValue = selectedQty.get(p.id) ?? 0;
+            const selected = selectedQtyValue > 0;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => addProduct(p.id)}
+                className={`relative flex min-h-[70px] flex-col items-start justify-between gap-1 rounded-xl border p-3 text-start shadow-card transition-colors active:scale-[0.99] ${selected ? "border-primary bg-primary-soft ring-1 ring-primary/40" : "border-border bg-surface hover:border-primary hover:bg-primary-soft"}`}
+              >
+                {selected ? (
+                  <span className="absolute top-1.5 end-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-4 text-primary-fg">
+                    {formatNumber(selectedQtyValue)}
+                  </span>
+                ) : null}
+                <span className="line-clamp-2 pe-9 text-sm font-semibold text-foreground">{p.name}</span>
+                <span className="flex w-full items-center justify-between gap-1 text-xs font-medium text-primary">
+                  <span>{formatToman(p.price)}</span>
+                  {categoryId === "top" && topQty.get(p.id) ? <span className="text-[10px] font-normal text-muted">{formatNumber(topQty.get(p.id) ?? 0)} فروش</span> : null}
+                </span>
+              </button>
+            );
+          })}
           {visibleProducts.length === 0 ? (
             <p className="col-span-full rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted">
               {categoryId === "top" && topSellers.length === 0 ? "هنوز فروش کافی برای نمایش پرفروش‌ها ثبت نشده است." : "محصولی یافت نشد."}
@@ -370,15 +390,17 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
         <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="یادداشت کلی سفارش (اختیاری)" rows={2} className={inputCls} />
       </div>
 
-      <aside className="hidden lg:block">
-        <div className="sticky top-4 rounded-xl border border-border bg-surface p-3 shadow-card">
-          <h3 className="mb-2 flex items-center justify-between text-sm font-bold"><span>سبد سفارش</span><span className="text-xs font-normal text-muted">{formatNumber(cartCount)} قلم · {formatToman(total)}</span></h3>
-          {cartPanel}
-        </div>
-      </aside>
+      {cart.length === 0 ? null : (
+        <aside className="hidden lg:block">
+          <div className="sticky top-4 rounded-xl border border-border bg-surface p-3 shadow-card">
+            <h3 className="mb-2 flex items-center justify-between text-sm font-bold"><span>سبد سفارش</span><span className="text-xs font-normal text-muted">{formatNumber(cartCount)} قلم · {formatToman(total)}</span></h3>
+            {cartPanel}
+          </div>
+        </aside>
+      )}
 
       <div className="fixed inset-x-0 bottom-16 z-30 px-3 lg:hidden">
-        {mobileCartOpen ? (
+        {mobileCartOpen && cart.length > 0 ? (
           <div className="max-h-[72vh] overflow-y-auto rounded-t-2xl border border-border bg-surface p-3 shadow-2xl">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-sm font-bold">سبد سفارش ({formatNumber(cartCount)})</h3>
@@ -386,12 +408,12 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
             </div>
             {cartPanel}
           </div>
-        ) : (
+        ) : cart.length > 0 ? (
           <button type="button" onClick={() => setMobileCartOpen(true)} className="flex w-full items-center justify-between rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-fg shadow-xl">
             <span className="flex items-center gap-2"><ShoppingCart className="h-4 w-4" />سبد سفارش ({formatNumber(cartCount)})</span>
             <span className="flex items-center gap-2">{formatToman(total)} <ChevronUp className="h-4 w-4" /></span>
           </button>
-        )}
+        ) : null}
       </div>
     </div>
   );
