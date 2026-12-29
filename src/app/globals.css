@@ -71,6 +71,13 @@ body {
   scrollbar-color: var(--color-border-strong) transparent;
 }
 
+/* جست‌وجو: حذف دکمهٔ پاک‌کردن پیش‌فرض مرورگر برای type=search (X دوتایی با X سفارشی) */
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 /* تمرکز صفحه‌کلید برای دسترس‌پذیری */
 :focus-visible {
   outline: 2px solid var(--color-primary);
@@ -102,6 +109,9 @@ body {
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
   --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
+  --color-chart-8: var(--chart-8);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
@@ -162,6 +172,10 @@ body {
   --chart-3: #15803d;
   --chart-4: #1d4ed8;
   --chart-5: #78716c;
+  /* سبزهای اضافه برای pie (هماهنگ با تم گرم — تیره‌تر از #259461) */
+  --chart-6: #1e7a4f;
+  --chart-7: #176341;
+  --chart-8: #114c33;
   --radius: 0.625rem;
   --sidebar: #ffffff;
   --sidebar-foreground: #1c1917;

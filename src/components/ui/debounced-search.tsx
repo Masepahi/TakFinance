@@ -49,18 +49,6 @@ export function DebouncedSearchInput({
         <span className="mb-1 block text-xs font-medium text-foreground">{label}</span>
       ) : null}
       <div className="relative">
-        <Search
-          aria-hidden
-          className="pointer-events-none absolute end-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-        />
-        <input
-          type="search"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-          placeholder={placeholder}
-          aria-label={label ?? placeholder}
-          className={`${inputCls} pe-8`}
-        />
         {value ? (
           <button
             type="button"
@@ -69,11 +57,24 @@ export function DebouncedSearchInput({
               onChange("");
               onCommit("");
             }}
-            className="absolute start-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-foreground"
+            className="absolute end-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-foreground"
           >
             <X aria-hidden className="h-3.5 w-3.5" />
           </button>
-        ) : null}
+        ) : (
+          <Search
+            aria-hidden
+            className="pointer-events-none absolute end-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
+          />
+        )}
+        <input
+          type="search"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          aria-label={label ?? placeholder}
+          className={`${inputCls} pe-8`}
+        />
         <span
           aria-live="polite"
           className="pointer-events-none absolute start-0 top-full mt-1 flex items-center gap-1 text-[11px] text-muted"

@@ -18,8 +18,8 @@ import {
 import { formatNumber } from "@/lib/format/numbers";
 import { EmptyState } from "@/components/ui/empty-state";
 
-/** پالت نمودارها از توکن‌های تم (globals.css: :root و .dark) — نه هگز هاردکد */
-const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
+/** پالت نمودارها از توکن‌های تم (globals.css: :root) — نه هگز هاردکد */
+const COLORS = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)", "var(--chart-7)", "var(--chart-8)"];
 const GRID_STROKE = "var(--border)";
 const faTick = (value: number | string) => formatNumber(Number(value), { fractionDigits: 0 });
 

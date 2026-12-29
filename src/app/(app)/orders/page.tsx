@@ -14,7 +14,7 @@ import { OrderRow } from "./order-row";
 
 export const metadata = { title: "ثبت سفارش" };
 
-const TABLES = Array.from({ length: 20 }, (_, i) => String(i + 1));
+const TABLES = Array.from({ length: 14 }, (_, i) => String(i + 1));
 
 export default function OrdersPage() {
   return (

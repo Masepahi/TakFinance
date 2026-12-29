@@ -184,6 +184,7 @@ export async function UsersContent() {
                     <NativeSelect
                       name="role"
                       size="sm"
+                      className="w-36"
                       defaultValue={role}
                       disabled={isSelf}
                       aria-label={`نقش ${profile.full_name || "کاربر"}`}

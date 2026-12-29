@@ -3,7 +3,6 @@
 import { useId, useState } from "react";
 import { toEnDigits } from "@/lib/format/digits";
 import {
-  formatJalaliInput,
   gregorianKeyToJalaliInput,
   jalaliInputToGregorianKey,
   parseJalaliInput,
@@ -74,9 +73,7 @@ export function JalaliDateInput({
         <span id={`${id}-error`} className="mt-1 block text-[11px] text-danger">
           تاریخ شمسی را مانند ۱۴۰۵/۰۹/۲۶ وارد کنید.
         </span>
-      ) : (
-        <span className="mt-1 block text-[11px] text-muted">{formatJalaliInput(parsed!)}</span>
-      )}
+      ) : null}
     </label>
   );
 }

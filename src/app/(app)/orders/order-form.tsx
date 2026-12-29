@@ -94,7 +94,6 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
   }, [cart]);
   const splitPaid = Object.values(splitAmounts).reduce((s, v) => s + (Number(v) || 0), 0);
   const remaining = total - splitPaid;
-  const topQty = useMemo(() => new Map(topSellers.map((t) => [t.product_id, t.quantity])), [topSellers]);
 
   const people = /^\d+$/.test(splitPeople.trim()) ? Number(splitPeople) : Number.NaN;
   const splitResult = splitEnabled ? splitBill(total, people) : { shares: [] as number[] };
@@ -379,18 +378,34 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
       <div className="space-y-3">
-        <div className="flex flex-wrap gap-2">
-          <NativeSelect value={type} onChange={(e) => setType(e.target.value as "dine_in" | "takeaway")} aria-label="نوع سفارش">
-            <option value="dine_in">حضوری (میز)</option>
-            <option value="takeaway">بیرون‌بر</option>
-          </NativeSelect>
-          {type === "dine_in" ? (
-            <NativeSelect value={tableNo} onChange={(e) => setTableNo(e.target.value)} aria-label="شماره میز">
-              <option value="">انتخاب میز</option>
-              {tables.map((t) => <option key={t} value={t}>میز {t}</option>)}
+        <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,220px)_minmax(0,176px)_1fr]">
+          <div>
+            {/* نوع سفارش و میز در یک سلکت: بیرون‌بر یا حضوری روی یک میز */}
+            <NativeSelect
+              aria-label="نوع سفارش"
+              value={type === "takeaway" ? "takeaway" : tableNo ? `dine:${tableNo}` : ""}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === "takeaway") {
+                  setType("takeaway");
+                  setTableNo("");
+                } else if (v.startsWith("dine:")) {
+                  setType("dine_in");
+                  setTableNo(v.slice("dine:".length));
+                } else {
+                  setType("dine_in");
+                  setTableNo("");
+                }
+              }}
+            >
+              <option value="">حضوری — انتخاب میز</option>
+              <option value="takeaway">بیرون‌بر</option>
+              {tables.map((t) => (
+                <option key={t} value={`dine:${t}`}>میز {t}</option>
+              ))}
             </NativeSelect>
-          ) : null}
-          <div className="min-w-[168px]">
+          </div>
+          <div>
             <JalaliDateInput
               key={placedDateKey}
               name="placedDate"
@@ -401,7 +416,7 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
               }}
             />
           </div>
-          <div className="relative min-w-[160px] flex-1">
+          <div className="relative">
             <Search className="pointer-events-none absolute end-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
             <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی محصول…" className="pe-8" />
           </div>
@@ -425,10 +440,7 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
           onSelect={(p) => addProduct(p.id)}
           emptyMessage={categoryId === "top" && topSellers.length === 0 ? "هنوز فروش کافی برای نمایش پرفروش‌ها ثبت نشده است." : "محصولی یافت نشد."}
           footer={(p) => (
-            <span className="flex w-full items-center justify-between gap-1 text-xs font-medium text-primary">
-              <span>{formatToman(p.price)}</span>
-              {categoryId === "top" && topQty.get(p.id) ? <span className="text-[10px] font-normal text-muted">{formatNumber(topQty.get(p.id) ?? 0)} فروش</span> : null}
-            </span>
+            <span className="text-xs font-medium text-primary">{formatToman(p.price)}</span>
           )}
         />
         <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="یادداشت کلی سفارش (اختیاری)" rows={2} />
