@@ -25,9 +25,9 @@ function pageExists(href: string): boolean {
 }
 
 describe("ناوبری — یکپارچگی با صفحه‌های واقعی", () => {
-  it("۱۶ ماژول اصلی داریم (۱۳ قبلی + مواد اولیه، دسته‌بندی‌ها و گزارش مالی)", () => {
-    expect(MODULE_COUNT).toBe(16);
-    expect(moduleNavItems).toHaveLength(16);
+  it("۱۷ ماژول اصلی داریم (۱۶ قبلی + صفحه اختصاصی سفارش‌های اخیر)", () => {
+    expect(MODULE_COUNT).toBe(17);
+    expect(moduleNavItems).toHaveLength(17);
   });
 
   it("برای هر آیتم ناوبری یک صفحه واقعی وجود دارد", () => {
@@ -151,7 +151,6 @@ describe("ناوبری — محدودسازی بر اساس نقش", () => {
       "/categories",
       "/expenses",
       "/finance",
-      "/analytics",
       "/break-even",
       "/backups",
       "/users",
@@ -261,11 +260,13 @@ describe("منوی گروه‌بندی‌شده (زیرمنوی بازشونده
     expect(open["مالی و گزارش‌ها"]).toBe(false);
   });
 
-  it("کارمند فقط گروه عملیات روزانه را با دو آیتم می‌بیند", () => {
+  it("کارمند: گروه عملیات روزانه + سفارش‌های اخیر را می‌بیند", () => {
     const staffGroups = visibleNavGroups("staff");
-    expect(staffGroups).toHaveLength(1);
+    expect(staffGroups).toHaveLength(2);
     expect(staffGroups[0].title).toBe("عملیات روزانه");
     expect(staffGroups[0].items.map((i) => i.href)).toEqual(["/orders", "/purchases"]);
+    expect(staffGroups[1].title).toBe("مالی و گزارش‌ها");
+    expect(staffGroups[1].items.map((i) => i.href)).toEqual(["/recent-orders"]);
   });
 
   it("داشبورد آیتم مستقل اول منو و خارج از همه گروه‌هاست (بدون زیرمنو)", () => {

@@ -34,15 +34,12 @@ import { NavGroupSections, isActivePath } from "./sidebar";
  * می‌شود؛ بستن خودکار هنگام جابه‌جایی بین صفحه‌ها در همین کامپوننت است.
  *
  * `footer` از layout می‌آید (جعبه کاربر و خروج از حساب) و پایین کشو نمایش داده می‌شود؛
- * `section` (مثل «سفارش‌های اخیر») بالای فوتر و با اسکرول خودش نمایش داده می‌شود.
  */
 export function MobileNav({
   footer,
-  section,
   role,
 }: {
   footer?: ReactNode;
-  section?: ReactNode;
   role: NavViewer;
 }) {
   const [open, setOpen] = useState(false);
@@ -139,11 +136,6 @@ export function MobileNav({
               }
             />
           </nav>
-
-          {section ? (
-            /* سقف ارتفاع + اسکرول مستقل تا منو و فوتر کشو همیشه در دسترس بمانند */
-            <div className="max-h-[40vh] shrink-0 overflow-y-auto border-t border-border px-3 py-3">{section}</div>
-          ) : null}
 
           {footer ? (
             <div className="shrink-0 border-t border-border px-4 py-3">{footer}</div>

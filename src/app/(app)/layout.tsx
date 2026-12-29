@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { MobileHeader } from "@/components/layout/mobile-header";
 import { MobileNav } from "@/components/layout/mobile-nav";
-import { RecentOrdersSection } from "@/components/layout/recent-orders";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TodayBadge } from "@/components/layout/today-badge";
 import { UserBox, UserBoxSkeleton } from "@/components/layout/user-box";
@@ -17,14 +16,14 @@ async function resolveNavViewer(): Promise<NavViewer> {
   return user ? user.role : "guest";
 }
 
-async function SidebarForViewer({ footer, section }: { footer: ReactNode; section: ReactNode }) {
+async function SidebarForViewer({ footer }: { footer: ReactNode }) {
   const role = await resolveNavViewer();
-  return <Sidebar footer={footer} section={section} role={role} />;
+  return <Sidebar footer={footer} role={role} />;
 }
 
-async function MobileNavForViewer({ footer, section }: { footer: ReactNode; section: ReactNode }) {
+async function MobileNavForViewer({ footer }: { footer: ReactNode }) {
   const role = await resolveNavViewer();
-  return <MobileNav footer={footer} section={section} role={role} />;
+  return <MobileNav footer={footer} role={role} />;
 }
 
 /**
@@ -52,17 +51,10 @@ export default function AppLayout({ children }: { children: ReactNode }) {
     </div>
   );
 
-  // بخش «سفارش‌های اخیر»: سمت سرور، زیر منوی دسکتاپ و داخل کشوی موبایل
-  const recentOrdersSection = (
-    <Suspense fallback={null}>
-      <RecentOrdersSection />
-    </Suspense>
-  );
-
   return (
     <>
       <Suspense fallback={<SidebarSkeleton />}>
-        <SidebarForViewer footer={footer} section={recentOrdersSection} />
+        <SidebarForViewer footer={footer} />
       </Suspense>
 
       <div className="flex min-h-screen flex-col lg-sidebar-offset">
@@ -73,7 +65,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       </div>
 
       <Suspense fallback={null}>
-        <MobileNavForViewer footer={userFooter} section={recentOrdersSection} />
+        <MobileNavForViewer footer={userFooter} />
       </Suspense>
     </>
   );

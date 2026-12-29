@@ -3,68 +3,75 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * قرارداد انتقال «سفارش‌های اخیر» از صفحه /orders به سایدبار اصلی برنامه
- * (بازخورد کاربر) + حذف شماره سفارش فنی و نام ثبت‌کننده از خلاصه ردیف:
- *  - بخش سرور مشترک زیر منوی دسکتاپ و داخل کشوی موبایل
- *  - صفحه ثبت سفارش فقط صندوق فروش می‌شود
+ * قرارداد صفحه اختصاصی «سفارش‌های اخیر» (بازخورد کاربر):
+ *  - از سایدبار/کشوی موبایل حذف شد و صفحهٔ مستقل در گروه «مالی و گزارش‌ها» است
+ *  - صفحه با کارت‌های KPI خودش و ردیف‌های کامل سفارش (OrderRow) رندر می‌شود
+ *  - صفحه ثبت سفارش فقط صندوق فروش می‌ماند
  *  - خلاصه ردیف: وضعیت/نوع/تاریخ/مبلغ — بدون order_no و بدون «ثبت: نام»
  */
 const read = (rel: string) => readFileSync(path.join(process.cwd(), rel), "utf8");
 
-describe("بخش «سفارش‌های اخیر» — کامپوننت سرور", () => {
-  const recentOrders = read("src/components/layout/recent-orders.tsx");
+describe("صفحه «سفارش‌های اخیر» — کامپوننت سرور", () => {
+  const page = read("src/app/(app)/recent-orders/page.tsx");
 
   it("گارد نشست، دسترسی مدیر/کارمند و کوئری یکپارچه با سقف تعداد", () => {
-    expect(recentOrders).toContain("getCurrentUser()");
-    expect(recentOrders).toContain("if (!user) return null");
-    expect(recentOrders).toContain('user.role === "admin" ? getAdminClient()');
-    expect(recentOrders).toContain("RECENT_LIMIT = 40");
-    expect(recentOrders).toContain(".limit(RECENT_LIMIT)");
-    expect(recentOrders).toContain("order_items(id, order_id, product_name, quantity, unit_price, line_total, note)");
-    expect(recentOrders).toContain("order_payments(order_id, method_id, amount)");
-    expect(recentOrders).not.toContain('db.from("order_items").select("id, order_id');
+    expect(page).toContain("requireStaffOrAdminPage");
+    expect(page).toContain("isAdmin ? getAdminClient()");
+    expect(page).toContain("RECENT_LIMIT = 40");
+    expect(page).toContain(".limit(RECENT_LIMIT)");
+    expect(page).toContain("order_items(id, order_id, product_name, quantity, unit_price, line_total, note)");
+    expect(page).toContain("order_payments(order_id, method_id, amount)");
+    expect(page).not.toContain('db.from("order_items").select("id, order_id');
   });
 
-  it("همان المنت به دو منو پاس می‌شود پس بارگذاری داده یک‌باره است (cache)", () => {
-    expect(recentOrders).toContain('import { cache } from "react"');
-    expect(recentOrders).toContain("const loadRecentOrders = cache(");
+  it("صفحه با کارت‌های خودش (KPI) و ردیف‌های کامل سفارش رندر می‌شود", () => {
+    expect(page).toContain("<PageHeader");
+    expect(page).toContain("KpiCard");
+    expect(page).toContain("جمع پرداخت‌شده");
+    expect(page).toContain("<OrderRow");
   });
 
-  it("شناسه فنی سفارش و نام ثبت‌کننده این بخش هم نمایش داده نمی‌شود", () => {
-    expect(recentOrders).not.toContain("order_no");
-    expect(recentOrders).not.toContain("created_by");
-    expect(recentOrders).not.toContain("orderNo");
-    expect(recentOrders).not.toContain("createdByName");
+  it("شناسه فنی سفارش و نام ثبت‌کننده در این صفحه نمایش داده نمی‌شود", () => {
+    expect(page).not.toContain("order_no");
+    expect(page).not.toContain("created_by");
+    expect(page).not.toContain("orderNo");
+    expect(page).not.toContain("createdByName");
   });
 });
 
-describe("بخش «سفارش‌های اخیر» — جای‌گیری در پوسته", () => {
+describe("جای‌گیری ناوبری و حذف بخش از پوسته", () => {
+  const navigation = read("src/lib/navigation.ts");
   const sidebar = read("src/components/layout/sidebar.tsx");
   const mobileNav = read("src/components/layout/mobile-nav.tsx");
   const layout = read("src/app/(app)/layout.tsx");
 
-  it("سایدبار دسکتاپ: بخش بعد از nav (زیر منو) و فقط در حالت باز منو", () => {
-    expect(sidebar).toContain("section?: ReactNode");
-    expect(sidebar).toContain("{section && !collapsed ? (");
-    const navClose = sidebar.indexOf("</nav>");
-    const sectionRender = sidebar.indexOf("{section && !collapsed");
-    expect(navClose).toBeGreaterThan(-1);
-    expect(sectionRender).toBeGreaterThan(navClose);
+  it("آیتم منو در گروه «مالی و گزارش‌ها» و مجاز برای کارمند", () => {
+    expect(navigation).toContain('href: "/recent-orders"');
+    const financeGroupStart = navigation.indexOf('title: "مالی و گزارش‌ها"');
+    const recentOrdersHref = navigation.indexOf('href: "/recent-orders"');
+    const financeGroupEnd = navigation.indexOf('title: "مدیریت سیستم"');
+    expect(recentOrdersHref).toBeGreaterThan(financeGroupStart);
+    expect(recentOrdersHref).toBeLessThan(financeGroupEnd);
+    expect(navigation).toContain('"/recent-orders"]');
   });
 
-  it("کشوی موبایل: بخش بالای فوتر با اسکرول مستقل (سقف ارتفاع)", () => {
-    expect(mobileNav).toContain("section?: ReactNode");
-    expect(mobileNav).toContain("max-h-[40vh]");
-    const sectionRender = mobileNav.indexOf("{section ? (");
-    const footerRender = mobileNav.indexOf("{footer ? (");
-    expect(sectionRender).toBeGreaterThan(-1);
-    expect(footerRender).toBeGreaterThan(sectionRender);
+  it("سایدبار و کشوی موبایل دیگر بخش «سفارش‌های اخیر» ندارند", () => {
+    expect(sidebar).not.toContain("section?: ReactNode");
+    expect(mobileNav).not.toContain("section?: ReactNode");
+    expect(sidebar).not.toContain("سفارش‌های اخیر");
+    expect(mobileNav).not.toContain("سفارش‌های اخیر");
+    expect(layout).not.toContain("RecentOrdersSection");
+    expect(layout).not.toContain("recent-orders");
   });
 
-  it("layout هر دو منو را با همان بخش (داخل Suspense) تغذیه می‌کند", () => {
-    expect(layout).toContain("RecentOrdersSection");
-    expect(layout).toContain("<SidebarForViewer footer={footer} section={recentOrdersSection} />");
-    expect(layout).toContain("<MobileNavForViewer footer={userFooter} section={recentOrdersSection} />");
+  it("کامپوننت قدیمی سایدبار حذف شده است", () => {
+    let missing = false;
+    try {
+      read("src/components/layout/recent-orders.tsx");
+    } catch {
+      missing = true;
+    }
+    expect(missing).toBe(true);
   });
 });
 
@@ -72,7 +79,7 @@ describe("صفحه ثبت سفارش و خلاصه ردیف — بازخورد �
   const ordersPage = read("src/app/(app)/orders/page.tsx");
   const orderRow = read("src/app/(app)/orders/order-row.tsx");
 
-  it("صفحه فقط صندوق فروش است؛ لیست و مدیریت سفارش‌ها به سایدبار رفته", () => {
+  it("صفحه فقط صندوق فروش است؛ لیست و مدیریت سفارش‌ها به صفحه اختصاصی رفته", () => {
     expect(ordersPage).not.toContain("OrderRow");
     expect(ordersPage).toContain("today={tehranTodayKey()}");
     expect(ordersPage).toContain("get_top_selling_products");

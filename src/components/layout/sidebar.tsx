@@ -169,18 +169,14 @@ const SIDEBAR_W_ICON = "4.5rem";
  * جهت: `side="right"` (سمت شروع در RTL) — کلاس‌های border با نسخه منطقی
  * (`border-e`) هم‌راستا با طراحی قبلی بازنویسی شده‌اند.
  *
- * `footer` و `section` کامپوننت‌های سمت سرور هستند که از layout داده می‌شوند؛
+ * `footer` کامپوننت سمت سرور است که از layout داده می‌شود؛
  * کامپوننت‌های کلاینت نمی‌توانند مستقیماً کامپوننت سمت سرور وارد کنند.
- * `section` (مثل «سفارش‌های اخیر») زیر منو نمایش داده می‌شود و در حالت
- * جمع‌شده منو پنهان است — همان‌طور که فوتر پنهان می‌شود.
  */
 export function Sidebar({
   footer,
-  section,
   role,
 }: {
   footer?: ReactNode;
-  section?: ReactNode;
   role: NavViewer;
 }) {
   const pathname = usePathname();
@@ -253,7 +249,7 @@ export function Sidebar({
           </SidebarHeader>
 
           <SidebarContent className="px-3 py-4">
-            {/* بدون flex-1 تا بخش «سفارش‌های اخیر» درست زیر منو بنشیند و فضای خالی پایین بماند */}
+            {/* بدون flex-1 تا فضای خالی پایین منو بماند */}
             <nav aria-label="منوی اصلی" className="flex flex-col">
               {/* داشبورد: آیتم مستقل اول منو — بدون گروه و بدون زیرمنو */}
               {role !== "staff" && role !== "guest" ? (
@@ -269,9 +265,6 @@ export function Sidebar({
                 compact={collapsed}
               />
             </nav>
-            {section && !collapsed ? (
-              <div className="mt-4 border-t border-border pt-3">{section}</div>
-            ) : null}
           </SidebarContent>
 
           {collapsed ? null : (

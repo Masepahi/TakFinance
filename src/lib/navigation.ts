@@ -14,6 +14,7 @@ import {
   BarChart3,
   BookOpen,
   Boxes,
+  Clock,
   Coffee,
   Database,
   LayoutDashboard,
@@ -240,6 +241,20 @@ export const navGroups: NavGroup[] = [
     title: "مالی و گزارش‌ها",
     items: [
       {
+        href: "/recent-orders",
+        label: "سفارش‌های اخیر",
+        shortLabel: "اخیر",
+        description: "۴۰ سفارش آخر: مشاهده، پرداخت، ویرایش و لغو",
+        milestone: "M4",
+        status: "ready",
+        highlights: [
+          "۴۰ سفارش آخر (مدیر: همه کاربران — کارمند: سفارش‌های خودش)",
+          "پرداخت سفارش باز و ویرایش تخفیف",
+          "ویرایش تاریخ، لغو سفارش و حذف قلم با تأیید",
+        ],
+        icon: Clock,
+      },
+      {
         href: "/expenses",
         label: "هزینه‌ها",
         shortLabel: "هزینه‌ها",
@@ -424,7 +439,7 @@ export const MODULE_COUNT = moduleNavItems.length;
  * توجه: این فقط لایه رابط کاربری است؛ کنترل واقعی در سرور، Server Actions و
  * سیاست‌های RLS پایگاه داده انجام می‌شود.
  */
-export const STAFF_ALLOWED_HREFS = ["/orders", "/purchases"] as const;
+export const STAFF_ALLOWED_HREFS = ["/orders", "/purchases", "/recent-orders"] as const;
 
 /**
  * نقش بیننده منو:
