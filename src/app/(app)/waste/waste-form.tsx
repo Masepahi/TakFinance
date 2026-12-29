@@ -13,12 +13,12 @@ import { useActionToast } from "@/lib/client/action-toast";
 import { formatToman } from "@/lib/format/numbers";
 import { recordWasteAction } from "./actions";
 
+// دسته «مصرف پرسنل» عمداً اینجا نیست: از کارت جداگانهٔ «مصرف پرسنل» با دستهٔ قفل ثبت می‌شود
 const CATS: Array<{ code: string; label: string }> = [
   { code: "spoiled", label: "فاسد" },
   { code: "expired", label: "منقضی" },
   { code: "mistake", label: "اشتباه تهیه" },
   { code: "spilled", label: "ریختن" },
-  { code: "staff", label: "مصرف پرسنل" },
   { code: "testing", label: "تست" },
   { code: "other", label: "سایر" },
 ];
@@ -34,19 +34,27 @@ const UNIT: Record<string, string> = { g: "گرم", ml: "میلی‌لیتر", u
  * - انتخاب ماده/محصول با جست‌وجوی زنده (جای لیست کشویی بلند).
  * - دسته‌ها به شکل چیپ.
  * - دلیل اختیاری است؛ اگر خالی بماند سرور برچسب دسته را ثبت می‌کند.
+ * - با `lockedCategory` (مثل «مصرف پرسنل») دسته قفل می‌شود و چیپ دسته
+ *   نمایش داده نمی‌شود؛ با `submitLabel` متن دکمهٔ ثبت تغییر می‌کند.
  * پس از ثبت موفق، مقدار و دلیل برای ثبت بعدی پاک می‌شود.
  */
 export function WasteForm({
   ingredients,
   products,
+  lockedCategory,
+  submitLabel,
 }: {
   ingredients: WasteIngredient[];
   products: WasteProduct[];
+  /** اگر ست شد، دسته قفل است و چیپ دسته نمایش داده نمی‌شود (مثلاً staff) */
+  lockedCategory?: string;
+  /** متن دکمهٔ ثبت (پیش‌فرض «ثبت ضایعات») */
+  submitLabel?: string;
 }) {
   const [targetType, setTargetType] = useState<"ingredient" | "product">("ingredient");
   const [ingredientId, setIngredientId] = useState("");
   const [productId, setProductId] = useState("");
-  const [category, setCategory] = useState("spoiled");
+  const [category, setCategory] = useState(lockedCategory ?? "spoiled");
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
   // جست‌وجوی زنده در فهرست مواد/محصولات (Debounce مشترک با بقیه صفحات)
@@ -90,6 +98,7 @@ export function WasteForm({
       <input type="hidden" name="targetType" value={targetType} />
       <input type="hidden" name="ingredientId" value={ingredientId} />
       <input type="hidden" name="productId" value={productId} />
+      <input type="hidden" name="category" value={category} />
 
       {/* نوع ضایعات به شکل چیپ — دو حالت واضح */}
       <div className="text-xs">
@@ -173,16 +182,24 @@ export function WasteForm({
       </div>
 
       <div className="grid gap-2">
-        <div className="text-xs">
-          <Label className="mb-1 block">دسته</Label>
-          <ChipGroup
-            ariaLabel="دسته ضایعات"
-            value={category}
-            onValueChange={(v) => setCategory(v)}
-            options={CATS.map((c) => ({ value: c.code, label: c.label }))}
-          />
-          <input type="hidden" name="category" value={category} />
-        </div>
+        {lockedCategory ? null : (
+          <div className="text-xs">
+            <Label className="mb-1 block">دسته</Label>
+            <ChipGroup
+              ariaLabel="دسته ضایعات"
+              value={category}
+              onValueChange={(v) => setCategory(v)}
+              options={CATS.map((c) => ({ value: c.code, label: c.label }))}
+            />
+            <p className="mt-1.5 text-[11px] text-muted">
+              مصرف پرسنل؟ از{" "}
+              <a href="#staff-consumption" className="text-primary underline">
+                کارت «مصرف پرسنل»
+              </a>{" "}
+              ثبت می‌شود.
+            </p>
+          </div>
+        )}
         <div className="text-xs">
           <Label htmlFor="waste-quantity" className="mb-1 block">
             مقدار {targetType === "ingredient" && selectedIngredient ? `(${UNIT[selectedIngredient.unit] ?? selectedIngredient.unit})` : "(عدد)"}
@@ -201,21 +218,23 @@ export function WasteForm({
       </div>
 
       <div className="text-xs">
-        <Label htmlFor="waste-reason" className="mb-1 block">دلیل / توضیح (اختیاری)</Label>
+        <Label htmlFor="waste-reason" className="mb-1 block">
+          {lockedCategory === "staff" ? "مصرف‌کننده (اختیاری)" : "دلیل / توضیح (اختیاری)"}
+        </Label>
         <Input
           id="waste-reason"
           name="reason"
           maxLength={200}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
-          placeholder="اگر خالی بماند، نام دسته ثبت می‌شود"
+          placeholder={lockedCategory === "staff" ? "نام مصرف‌کننده؛ خالی بماند «مصرف پرسنل» ثبت می‌شود" : "اگر خالی بماند، نام دسته ثبت می‌شود"}
         />
       </div>
 
       <FormError message={state.error} />
 
       <SubmitButton pendingText="در حال ثبت…" className="w-full">
-        <Trash2 className="size-4" /> ثبت ضایعات
+        <Trash2 className="size-4" /> {submitLabel ?? "ثبت ضایعات"}
       </SubmitButton>
       {targetType === "product" ? (
         <p className="text-[11px] leading-5 text-muted">

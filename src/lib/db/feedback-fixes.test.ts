@@ -145,6 +145,42 @@ describe("ضایعات محصولات فروشی", () => {
   });
 });
 
+describe("مصرف پرسنل — بخش جداگانه در صفحه ضایعات", () => {
+  const wasteForm = read("src/app/(app)/waste/waste-form.tsx");
+  const wasteActions = read("src/app/(app)/waste/actions.ts");
+  const wastePage = read("src/app/(app)/waste/page.tsx");
+
+  it("فرم اختصاصی: دسته قفل روی staff بدون چیپ دسته + فیلد مصرف‌کننده اختیاری", () => {
+    // قفل دسته با پراپ جدید (بدون تغییر اکشن — همان قرارداد ثبت فعلی)
+    expect(wasteForm).toContain("lockedCategory");
+    expect(wasteForm).toContain("useState(lockedCategory ?? \"spoiled\")");
+    expect(wasteForm).toContain("{lockedCategory ? null : (");
+    expect(wasteForm).not.toContain('code: "staff"'); // چیپ دسته از فرم اصلی حذف شد
+    expect(wasteForm).toContain('href="#staff-consumption"'); // hint در فرم اصلی به کارت لینک می‌کند
+    // فیلد مصرف‌کننده = همان reason با برچسب جدید (متن آزاد؛ خالی → برچسب دسته)
+    expect(wasteForm).toContain("مصرف‌کننده (اختیاری)");
+    expect(wasteForm).toContain("submitLabel");
+    expect(wastePage).toContain('lockedCategory="staff"');
+    expect(wastePage).toContain('submitLabel="ثبت مصرف پرسنل"');
+    expect(wastePage).toContain('id="staff-consumption"');
+  });
+
+  it("لیست مستقل staff؛ تاریخچه اصلی بدون staff؛ جمع‌های کلی همه دسته‌ها را می‌بینند", () => {
+    expect(wastePage).toContain('w.category === "staff"');
+    expect(wastePage).toContain('w.category !== "staff"');
+    expect(wastePage).toContain('label: "مصرف‌کننده"');
+    expect(wastePage).toContain("formatNumber(historyWaste.length)"); // شمارنده تاریخچه از ردیف‌های غیرstaff
+    expect(wastePage).toContain("const staffTotal = staffWaste.reduce"); // جمع هزینه جدا
+    // کارت «جمع هزینه ضایعات» و byCat از کل رکوردها (شامل staff) — بدون تفکیک
+    expect(wastePage).toContain("const totalCost = waste.reduce");
+    expect(wastePage).toContain("const byCat = CATS.map");
+    // اکشن ثبت دست نخورده: همان قرارداد قبلی (دلیل اختیاری + برچسب دسته)
+    expect(wasteActions).toContain("reasonInput.length >= 2 ? reasonInput : CATEGORY_LABELS[category]");
+    expect(wasteActions).toContain('rpc("record_waste"');
+    expect(wasteActions).toContain('staff: "مصرف پرسنل"');
+  });
+});
+
 describe("تاریخچه خرید — ویرایش و حذف", () => {
   const page = read("src/app/(app)/purchases/page.tsx");
   const actions = read("src/app/(app)/purchases/actions.ts");

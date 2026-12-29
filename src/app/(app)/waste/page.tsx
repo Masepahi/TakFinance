@@ -1,12 +1,12 @@
 import { Suspense } from "react";
-import { Trash2 } from "lucide-react";
+import { Trash2, Users } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { SuspenseLoader } from "@/components/ui/suspense-loader";
 import { SortableTable } from "@/components/ui/sortable-table";
 import { requireAdminPage } from "@/lib/auth/guards";
-import { formatJalali } from "@/lib/date/jalali";
+import { formatJalali, formatTehranTime } from "@/lib/date/jalali";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { WasteForm, type WasteIngredient } from "./waste-form";
@@ -77,18 +77,33 @@ async function Content() {
   };
   const targetUnit = (w: WasteRow) =>
     w.product_id ? "عدد" : UNIT[ingMap.get(w.ingredient_id ?? "")?.unit ?? "unit"];
+  // جمع‌های کلی (کارت «جمع هزینه ضایعات» و byCat) همه دسته‌ها را با هم می‌بینند —
+  // بدون تفکیک (طبق قرارداد گزارش‌ها)؛ فقط نمایش لیست‌ها تفکیک می‌شود:
   const totalCost = waste.reduce((s, w) => s + Number(w.estimated_cost ?? 0), 0);
   const byCat = CATS.map((c) => ({ ...c, total: waste.filter((w) => w.category === c.code).reduce((s, w) => s + Number(w.estimated_cost ?? 0), 0) })).filter((c) => c.total > 0);
+  // مصرف پرسنل لیست مستقل دارد و از تاریخچهٔ اصلی ضایعات حذف می‌شود
+  const staffWaste = waste.filter((w) => w.category === "staff");
+  const historyWaste = waste.filter((w) => w.category !== "staff");
+  const staffTotal = staffWaste.reduce((s, w) => s + Number(w.estimated_cost ?? 0), 0);
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader title="ثبت ضایعات" description="مواد اولیه با کسر خودکار موجودی؛ محصولات فروشی فقط با ثبت هزینه." actions={<Trash2 className="h-4 w-4 text-muted" />} />
           <CardBody>
             <WasteForm ingredients={ingredients} products={products} />
           </CardBody>
         </Card>
+        {/* لنکر هدف hint در فرم اصلی: «از کارت مصرف پرسنل ثبت می‌شود» */}
+        <div id="staff-consumption" className="scroll-mt-16">
+          <Card>
+            <CardHeader title="مصرف پرسنل" description="مصرف داخلی پرسنل؛ مثل ضایعات از موجودی کسر می‌شود و لیست جداگانه دارد." actions={<Users className="h-4 w-4 text-muted" />} />
+            <CardBody>
+              <WasteForm ingredients={ingredients} products={products} lockedCategory="staff" submitLabel="ثبت مصرف پرسنل" />
+            </CardBody>
+          </Card>
+        </div>
         <Card>
           <CardHeader title="جمع هزینه ضایعات" />
           <CardBody className="space-y-2 text-sm">
@@ -106,14 +121,57 @@ async function Content() {
           <CardBody className="text-xs leading-6 text-muted">
             <p>• فاسد/منقضی: مواد از دست‌رفته به دلیل نگهداری یا تاریخ مصرف.</p>
             <p>• اشتباه تهیه/ریختن: خطای باریستا در تهیه نوشیدنی.</p>
-            <p>• مصرف پرسنل/تست: مصرف داخلی که باید در هزینه لحاظ شود.</p>
+            <p>• مصرف پرسنل: از کارت «مصرف پرسنل» (بالا) جداگانه ثبت می‌شود و لیست مستقل دارد.</p>
+            <p>• تست: مصرف داخلی آزمایشی که باید در هزینه لحاظ شود.</p>
             <p>• ضایعات «محصولات فروشی» (مثل غذا یا کیک باقی‌مانده) بدون کسر موجودی و با هزینه بهای تمام‌شده ثبت می‌شود.</p>
             <p>• برگشت موجودی لغو سفارش به‌صورت خودکار ثبت می‌شود.</p>
           </CardBody>
         </Card>
       </div>
       <Card>
-        <CardHeader title={`تاریخچه ضایعات (${formatNumber(waste.length)})`} />
+        <CardHeader
+          title={`مصرف پرسنل (${formatNumber(staffWaste.length)})`}
+          description={`جمع هزینه مصرف پرسنل: ${formatToman(staffTotal)}`}
+        />
+        <SortableTable
+          tableClassName="w-full min-w-[640px] text-sm"
+          emptyMessage="مصرف پرسنلی ثبت نشده است."
+          columns={[
+            { key: "date", label: "زمان" },
+            { key: "name", label: "ماده" },
+            { key: "qty", label: "مقدار" },
+            { key: "cost", label: "هزینه" },
+            { key: "consumer", label: "مصرف‌کننده" },
+          ]}
+          rows={staffWaste.map((w) => ({
+            key: w.id,
+            sort: {
+              date: w.occurred_at,
+              name: targetName(w),
+              qty: Number(w.quantity),
+              cost: Number(w.estimated_cost),
+              consumer: w.reason,
+            },
+            cells: [
+              <td key="date" className="whitespace-nowrap px-3 py-2.5 text-xs">
+                {formatJalali(w.occurred_at, { style: "short" })}{" "}
+                <span className="text-muted">{formatTehranTime(w.occurred_at)}</span>
+              </td>,
+              <td key="name" className="px-3 py-2.5">
+                {targetName(w)}
+                {w.product_id ? <span className="ms-1 rounded bg-warning-soft px-1.5 py-0.5 text-[10px] text-warning">محصول</span> : null}
+              </td>,
+              <td key="qty" className="px-3 py-2.5">{formatNumber(w.quantity, { fractionDigits: 3 })} {targetUnit(w)}</td>,
+              <td key="cost" className="px-3 py-2.5">{formatToman(w.estimated_cost)}</td>,
+              <td key="consumer" className="px-3 py-2.5 text-xs text-muted">
+                {w.reason && w.reason !== "مصرف پرسنل" ? w.reason : "—"}
+              </td>,
+            ],
+          }))}
+        />
+      </Card>
+      <Card>
+        <CardHeader title={`تاریخچه ضایعات (${formatNumber(historyWaste.length)})`} description="مصرف پرسنل در کارت جداگانه بالا نمایش داده می‌شود." />
         <SortableTable
           tableClassName="w-full min-w-[680px] text-sm"
           emptyMessage="ضایعاتی ثبت نشده است."
@@ -125,7 +183,7 @@ async function Content() {
             { key: "cost", label: "هزینه" },
             { key: "reason", label: "دلیل" },
           ]}
-          rows={waste.map((w) => ({
+          rows={historyWaste.map((w) => ({
             key: w.id,
             sort: {
               date: w.occurred_at,
