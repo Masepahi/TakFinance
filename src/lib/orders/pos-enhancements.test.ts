@@ -337,11 +337,16 @@ describe("قرارداد پیاده‌سازی UI/سرور برای تغییرا
   it("پس از ثبت موفق سفارش، سبد POS به حالت اول برمی‌گردد (جلوگیری از ثبت تکراری)", () => {
     const orderForm = read("src/app/(app)/orders/order-form.tsx");
     expect(orderForm).toContain("resetFormAfterSuccess");
-    expect(orderForm).toContain('info.includes("status=created")');
+    // اکشن بدون redirect پاسخ مستقیم می‌دهد (بدون رندر دوباره کل صفحه)
+    expect(orderForm).not.toContain("status=created");
+    expect(orderForm).toContain("toast.success");
     expect(orderForm).toContain("setCart([])");
     expect(orderForm).toContain('tokenRef.current = ""');
     expect(orderForm).toContain("submittingRef.current = false");
     expect(orderForm).toContain("setSplitAmounts({})");
+    const orderActions = read("src/app/(app)/orders/actions.ts");
+    expect(orderActions).not.toContain('redirect("/orders');
+    expect(orderActions).toContain('actionSuccess("سفارش با موفقیت ثبت شد.")');
   });
 
   it("RPC پرفروش‌ها فقط سفارش‌های پرداخت‌شده و محصولات فعال را برمی‌گرداند و برای admin/staff مجاز است", () => {

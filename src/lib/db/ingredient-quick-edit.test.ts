@@ -83,18 +83,16 @@ describe("اکشن و UI ویرایش قلم در فرم خرید", () => {
   });
 });
 
-describe("POS — روش پرداخت بدون پیش‌فرض", () => {
+describe("POS — روش پرداخت پیش‌فرض کارت‌خوان", () => {
   const orderForm = read("src/app/(app)/orders/order-form.tsx");
 
-  it("هیچ روش پرداختی از قبل انتخاب نیست و عدم انتخاب خطا می‌دهد", () => {
-    expect(orderForm).toContain('useState<"cash" | "card" | "transfer" | "split" | null>(null)');
-    expect(orderForm).toContain("روش پرداخت را انتخاب کنید.");
-    // بررسی قبل از resolvePayments تا با مقدار null فراخوانی نشود
-    expect(orderForm).toContain("if (total > 0 && !payMode)");
-    expect(orderForm).toMatch(/payMode\s*\?\s*resolvePayments/);
-    // ریست بعد از ثبت موفق هم بدون روش پرداخت است
-    expect(orderForm).toContain("setPayMode(null)");
-    // نشانگر بصری برای حالت بدون انتخاب
-    expect(orderForm).toContain("payMode === null");
+  it("پرداخت از قبل «کارت‌خوان» است و بدون انتخاب تکراری ثبت می‌شود", () => {
+    expect(orderForm).toContain('useState<"cash" | "card" | "transfer" | "split">("card")');
+    // resolvePayments مستقیم با payMode فراخوانی می‌شود (بدون شاخهٔ null)
+    expect(orderForm).toContain("resolvePayments({ mode: payMode, total, methods, splitAmounts })");
+    // ریست بعد از ثبت موفق هم به پیش‌فرض کارت‌خوان برمی‌گردد
+    expect(orderForm).toContain('setPayMode("card")');
+    // شاخهٔ «بدون انتخاب» دیگر وجود ندارد
+    expect(orderForm).not.toContain("payMode === null");
   });
 });

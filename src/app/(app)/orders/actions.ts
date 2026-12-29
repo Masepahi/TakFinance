@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { actionError, actionSuccess, type ActionState } from "@/lib/action-state";
 import { requireAdminAction, requireStaffOrAdminAction } from "@/lib/auth/action-guards";
 import { friendlyError } from "@/lib/errors";
@@ -226,8 +225,9 @@ export async function submitOrderAction(payload: OrderSubmission): Promise<Actio
   revalidatePath("/orders");
   revalidatePath("/inventory");
   revalidatePath("/");
-  // ناوبری واقعی به صفحه سفارش‌ها (فرم پس از خطای NEXT_REDIRECT آن را تشخیص می‌دهد)
-  redirect("/orders?status=created");
+  // بدون redirect: پاسخ مستقیم به فرم برمی‌گردد (فرم toast + ریست سبد انجام می‌دهد)
+  // تا کل صفحه POS بعد از هر سفارش دوباره از سرور رندر نشود.
+  return actionSuccess("سفارش با موفقیت ثبت شد.");
 }
 
 export async function addPaymentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {

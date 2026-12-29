@@ -158,20 +158,12 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
           toast.error(result.error);
           tokenRef.current = "";
           submittingRef.current = false;
-        }
-      } catch (e) {
-        // هدایت موفق (redirect) = ثبت سفارش انجام شده؛ سبد به حالت اول برمی‌گردد
-        // تا سفارش بعدی اشتباً با همان سبد/توکن ثبت نشود.
-        const info = `${e instanceof Error ? e.message : ""} ${
-          e && typeof e === "object" && "digest" in e ? String((e as { digest?: unknown }).digest) : ""
-        }`;
-        if (info.includes("NEXT_REDIRECT")) {
-          if (info.includes("status=created")) {
-            toast.success("سفارش با موفقیت ثبت شد.");
-            resetFormAfterSuccess();
-          }
           return;
         }
+        // موفقیت: اکشن پاسخ مستقیم می‌دهد (بدون redirect) — سبد ریست می‌شود
+        toast.success(result?.success ?? "سفارش با موفقیت ثبت شد.");
+        resetFormAfterSuccess();
+      } catch (e) {
         setError("ثبت سفارش ناموفق بود؛ دوباره تلاش کنید.");
         toast.error("ثبت سفارش ناموفق بود؛ دوباره تلاش کنید.");
         tokenRef.current = "";
