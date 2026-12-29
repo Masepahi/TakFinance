@@ -33,12 +33,9 @@ const STATUS_LABEL: Record<string, { text: string; tone: BadgeTone }> = {
 
 export interface OrderRowOrder {
   id: string;
-  orderNo: string;
   type: string;
   tableNo: string | null;
   status: string;
-  /** نام ثبت‌کننده (فقط برای نمایش؛ تغییر آن در UI ممکن نیست) */
-  createdByName: string | null;
   total: number;
   discountAmount: number;
   discountReason: string | null;
@@ -74,17 +71,18 @@ export function OrderRow({
     Number(order.total) - order.payments.reduce((s, p) => s + Number(p.amount), 0),
     0,
   );
+  // شناسه قابل‌فهم سفارش برای پیام‌های تأیید (به‌جای شماره سفارش فنی)
+  const placedLabel = `${formatJalali(order.placedAt, { style: "short" })} ${formatTehranTime(order.placedAt)}`;
+  const placeLabel = order.type === "dine_in" ? (order.tableNo ? `میز ${order.tableNo}` : "حضوری") : "بیرون‌بر";
 
   return (
     <details className="rounded-lg border border-border bg-background px-3 py-2 text-sm">
       <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2">
         <span className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold" dir="ltr">{order.orderNo}</span>
           <Badge tone={meta.tone}>{meta.text}</Badge>
           <span className="text-xs text-muted">
             {order.type === "dine_in" ? `حضوری${order.tableNo ? ` · میز ${order.tableNo}` : ""}` : "بیرون‌بر"}
           </span>
-          {isAdmin && order.createdByName ? <span className="text-xs text-muted">ثبت: {order.createdByName}</span> : null}
         </span>
         <span className="flex flex-wrap items-center gap-2 text-xs text-muted">
           <span>{formatJalali(order.placedAt, { style: "short" })} {formatTehranTime(order.placedAt)}</span>
@@ -142,7 +140,7 @@ export function OrderRow({
               action={deleteOrderAction}
               buttonVariant="destructive"
               buttonSize="xs"
-              confirmMessage={`سفارش ${order.orderNo} کامل حذف شود؟\n\nموجودی مواد (مگر لغو‌شده) به انبار برمی‌گردد، پرداخت‌ها حذف و ماجرا در Audit ثبت می‌شود. این عملیات برگشت‌پذیر نیست.`}
+              confirmMessage={`سفارش ${placedLabel} · ${placeLabel} کامل حذف شود؟\n\nموجودی مواد (مگر لغو‌شده) به انبار برمی‌گردد، پرداخت‌ها حذف و ماجرا در Audit ثبت می‌شود. این عملیات برگشت‌پذیر نیست.`}
               fields={{ orderId: order.id, reason: "حذف سفارش توسط مدیر" }}
             >
               حذف سفارش

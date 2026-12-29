@@ -99,11 +99,15 @@ describe("کدهای وابسته — قرارداد رفتاری", () => {
     expect(reports).toContain("purchasesReturns");
   });
 
-  it("صفحه سفارش‌ها اقلام/پرداخت‌ها را همراه سفارش می‌خواند (بدون N+1)", () => {
+  it("بخش «سفارش‌های اخیر» سایدبار اقلام/پرداخت‌ها را همراه سفارش می‌خواند (بدون N+1)", () => {
+    // لیست سفارش‌ها از صفحه /orders به بخش سایدبار (layout) منتقل شده است
+    const recentOrders = read("src/components/layout/recent-orders.tsx");
+    expect(recentOrders).toContain("order_items(id, order_id, product_name, quantity, unit_price, line_total, note)");
+    expect(recentOrders).toContain("order_payments(order_id, method_id, amount)");
+    expect(recentOrders).not.toContain('db.from("order_items").select("id, order_id');
+    // صفحه سفارش‌ها دیگر لیست سفارش‌ها را نمی‌خواند (فقط صندوق فروش)
     const ordersPage = read("src/app/(app)/orders/page.tsx");
-    expect(ordersPage).toContain("order_items(id, order_id, product_name, quantity, unit_price, line_total, note)");
-    expect(ordersPage).toContain("order_payments(order_id, method_id, amount)");
-    expect(ordersPage).not.toContain('db.from("order_items").select("id, order_id');
+    expect(ordersPage).not.toContain("order_items(");
   });
 
   it("هزینه‌ها: عنوان، تاریخ شمسی، ویرایش/حذف با Audit و بدون دوباره‌شماری خرید", () => {
