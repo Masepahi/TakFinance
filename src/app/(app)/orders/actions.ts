@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth/session";
+import { actionError, actionSuccess, type ActionState } from "@/lib/action-state";
+import { requireAdminAction, requireStaffOrAdminAction } from "@/lib/auth/action-guards";
 import { friendlyError } from "@/lib/errors";
 import { tehranTodayKey } from "@/lib/date/range";
 import { formText, isUuid, parseNumberInput } from "@/lib/format/parse";
@@ -14,8 +15,18 @@ import {
 } from "@/lib/orders/discount";
 import { getServerClient } from "@/lib/supabase/server";
 
-function fail(message: string): never {
-  redirect("/orders?error=" + encodeURIComponent(message.slice(0, 200)));
+/** پیام‌های موفقیت عملیات سفارش (با toast نمایش داده می‌شوند — بدون بنر ?status=) */
+const SUCCESS_MESSAGES: Record<string, string> = {
+  paid: "پرداخت سفارش ثبت شد.",
+  cancelled: "سفارش لغو شد و موجودی مواد برگردانده شد.",
+  "discount-updated": "تخفیف سفارش به‌روزرسانی شد.",
+  updated: "سفارش به‌روزرسانی شد.",
+  deleted: "سفارش حذف شد؛ موجودی مواد برگردانده شد.",
+};
+
+/** خطای اعتبارسنجی/دیتابیس به شکل ActionState (بدون redirect گزارش وضعیت) */
+function fail(message: string): ActionState {
+  return actionError(message);
 }
 
 export interface OrderSubmission {
@@ -33,14 +44,13 @@ export interface OrderSubmission {
 }
 
 /** ثبت سفارش از صندوق سریع (POS) — قیمت‌ها، تخفیف، جمع پرداخت و ثبت‌کننده در سرور اعتبارسنجی/تعیین می‌شوند */
-export async function submitOrderAction(payload: OrderSubmission): Promise<{ error: string } | void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+export async function submitOrderAction(payload: OrderSubmission): Promise<ActionState> {
+  const user = await requireStaffOrAdminAction();
   if (!payload || !Array.isArray(payload.items) || payload.items.length === 0) {
-    return { error: "سبد سفارش خالی است." };
+    return actionError("سبد سفارش خالی است.");
   }
   if (!isUuid(payload.clientRequestId)) {
-    return { error: "درخواست نامعتبر است؛ صفحه را دوباره باز کنید." };
+    return actionError("درخواست نامعتبر است؛ صفحه را دوباره باز کنید.");
   }
   const items = payload.items
     .filter(
@@ -59,7 +69,7 @@ export async function submitOrderAction(payload: OrderSubmission): Promise<{ err
         ...new Set((Array.isArray(it.modifiers) ? it.modifiers : []).filter(isUuid)),
       ].map((id) => ({ option_id: id })),
     }));
-  if (items.length === 0) return { error: "سبد سفارش معتبر نیست." };
+  if (items.length === 0) return actionError("سبد سفارش معتبر نیست.");
 
   const supabase = await getServerClient();
 
@@ -69,7 +79,7 @@ export async function submitOrderAction(payload: OrderSubmission): Promise<{ err
     .from("products")
     .select("id, name, price, is_active")
     .in("id", productIds);
-  if (productsError) return { error: "بررسی اطلاعات محصولات ناموفق بود؛ دوباره تلاش کنید." };
+  if (productsError) return actionError("بررسی اطلاعات محصولات ناموفق بود؛ دوباره تلاش کنید.");
   const productMap = new Map(
     (productRows ?? []).map((p) => [
       p.id as string,
@@ -78,9 +88,9 @@ export async function submitOrderAction(payload: OrderSubmission): Promise<{ err
   );
   for (const it of items) {
     const prod = productMap.get(it.product_id);
-    if (!prod) return { error: "یکی از محصولات سبد یافت نشد." };
+    if (!prod) return actionError("یکی از محصولات سبد یافت نشد.");
     if (!prod.is_active && user.role !== "admin") {
-      return { error: `محصول «${prod.name}» غیرفعال است.` };
+      return actionError(`محصول «${prod.name}» غیرفعال است.`);
     }
   }
 
@@ -95,7 +105,7 @@ export async function submitOrderAction(payload: OrderSubmission): Promise<{ err
       supabase.from("customization_groups").select("id, product_id"),
     ]);
     if (optionsRes.error || groupsRes.error) {
-      return { error: "بررسی افزودنی‌های سفارش ناموفق بود." };
+      return actionError("بررسی افزودنی‌های سفارش ناموفق بود.");
     }
     const groupProduct = new Map(
       ((groupsRes.data ?? []) as Array<{ id: string; product_id: string }>).map((g) => [
@@ -116,7 +126,7 @@ export async function submitOrderAction(payload: OrderSubmission): Promise<{ err
       for (const mod of it.modifiers ?? []) {
         const opt = options.find((o) => o.id === mod.option_id);
         if (!opt || !opt.is_active || groupProduct.get(opt.group_id) !== it.product_id) {
-          return { error: "گزینه افزودنی انتخاب‌شده برای این محصول معتبر نیست." };
+          return actionError("گزینه افزودنی انتخاب‌شده برای این محصول معتبر نیست.");
         }
       }
     }
@@ -136,34 +146,38 @@ export async function submitOrderAction(payload: OrderSubmission): Promise<{ err
       ? 0
       : Number(rawDiscount);
   const discountResult = computeOrderDiscount({ subtotal, mode, value: discountValue });
-  if (discountResult.error) return { error: discountResult.error };
+  if (discountResult.error) return actionError(discountResult.error);
   const finalTotal = discountResult.total;
 
   // تاریخ سفارش (شمسی → کلید میلادی در کلاینت)؛ فقط اعتبارسنجی ISO در سرور
   const rawPlaced = typeof payload.placedDate === "string" ? payload.placedDate.trim() : "";
   const placedDate = /^\d{4}-\d{2}-\d{2}$/.test(rawPlaced) ? rawPlaced : null;
   if (rawPlaced && !placedDate) {
-    return { error: "تاریخ سفارش معتبر نیست؛ تاریخ را مانند ۱۴۰۵/۱۰/۰۶ (شمسی) وارد کنید." };
+    return actionError("تاریخ سفارش معتبر نیست؛ تاریخ را مانند ۱۴۰۵/۱۰/۰۶ (شمسی) وارد کنید.");
   }
   if (placedDate && placedDate > tehranTodayKey()) {
-    return { error: "تاریخ سفارش نمی‌تواند برای آینده باشد." };
+    return actionError("تاریخ سفارش نمی‌تواند برای آینده باشد.");
   }
 
   // ۳) اعتبارسنجی سخت‌گیرانه ردیف‌های پرداخت (رد مبلغ منفی/صفر/غیرعددی) و تطابق جمع با مبلغ نهایی
   if (payload.payments !== undefined && !Array.isArray(payload.payments)) {
-    return { error: "اطلاعات پرداخت نامعتبر است." };
+    return actionError("اطلاعات پرداخت نامعتبر است.");
   }
   const payments: Array<{ method_id: string; amount: number }> = [];
   for (const p of payload.payments ?? []) {
     const amount = Number(p?.amount);
     if (!p || !isUuid(p.method_id) || !Number.isFinite(amount) || amount <= 0) {
-      return { error: "اطلاعات پرداخت نامعتبر است." };
+      return actionError("اطلاعات پرداخت نامعتبر است.");
     }
     payments.push({ method_id: p.method_id, amount: round2(amount) });
   }
   const totalPaid = payments.reduce((s, p) => s + p.amount, 0);
   if (Math.abs(totalPaid - finalTotal) > 0.001) {
-    return { error: totalPaid > finalTotal ? "جمع پرداخت‌ها بیشتر از مبلغ نهایی سفارش است." : "جمع پرداخت‌ها با مبلغ نهایی سفارش برابر نیست." };
+    return actionError(
+      totalPaid > finalTotal
+        ? "جمع پرداخت‌ها بیشتر از مبلغ نهایی سفارش است."
+        : "جمع پرداخت‌ها با مبلغ نهایی سفارش برابر نیست.",
+    );
   }
 
   const rpcArgs = {
@@ -205,22 +219,26 @@ export async function submitOrderAction(payload: OrderSubmission): Promise<{ err
     result = await supabase.rpc("create_order", rpcArgs);
   }
   if (result.error) {
-    return { error: friendlyError(result.error.message, "ثبت سفارش ناموفق بود؛ موجودی مواد یا اطلاعات پرداخت را بررسی کنید.") };
+    return actionError(
+      friendlyError(result.error.message, "ثبت سفارش ناموفق بود؛ موجودی مواد یا اطلاعات پرداخت را بررسی کنید."),
+    );
   }
   revalidatePath("/orders");
   revalidatePath("/inventory");
   revalidatePath("/");
+  // ناوبری واقعی به صفحه سفارش‌ها (فرم پس از خطای NEXT_REDIRECT آن را تشخیص می‌دهد)
   redirect("/orders?status=created");
 }
 
-export async function addPaymentAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+export async function addPaymentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireStaffOrAdminAction();
   const orderId = formText(formData, "orderId", 40);
   const methodId = formText(formData, "methodId", 40);
   const amount = parseNumberInput(formData.get("amount"));
   const tokenRaw = formText(formData, "clientToken", 40);
-  if (!isUuid(orderId) || !isUuid(methodId) || !Number.isFinite(amount) || amount <= 0) fail("پرداخت نامعتبر است.");
+  if (!isUuid(orderId) || !isUuid(methodId) || !Number.isFinite(amount) || amount <= 0) {
+    return fail("پرداخت نامعتبر است.");
+  }
   const supabase = await getServerClient();
   const args = { p_order_id: orderId, p_payments: [{ method_id: methodId, amount }] };
   let result = isUuid(tokenRaw)
@@ -229,89 +247,84 @@ export async function addPaymentAction(formData: FormData): Promise<void> {
   if (result.error && /PGRST202|Could not find the function/i.test(result.error.message)) {
     result = await supabase.rpc("add_order_payment", args);
   }
-  if (result.error) fail(friendlyError(result.error.message, "ثبت پرداخت ناموفق بود."));
+  if (result.error) {
+    return actionError(friendlyError(result.error.message, "ثبت پرداخت ناموفق بود."));
+  }
   revalidatePath("/orders");
   revalidatePath("/");
-  redirect("/orders?status=paid");
+  return actionSuccess(SUCCESS_MESSAGES.paid);
 }
 
-export async function cancelOrderAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+export async function cancelOrderAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireStaffOrAdminAction();
   const orderId = formText(formData, "orderId", 40);
   const reason = formText(formData, "reason", 200);
-  if (!isUuid(orderId) || reason.length < 2) fail("دلیل لغو الزامی است.");
+  if (!isUuid(orderId) || reason.length < 2) return fail("دلیل لغو الزامی است.");
   const supabase = await getServerClient();
   const { error } = await supabase.rpc("cancel_order", { p_order_id: orderId, p_reason: reason });
-  if (error) fail(friendlyError(error.message, "لغو سفارش ناموفق بود."));
+  if (error) return actionError(friendlyError(error.message, "لغو سفارش ناموفق بود."));
   revalidatePath("/orders");
   revalidatePath("/inventory");
   revalidatePath("/");
-  redirect("/orders?status=cancelled");
+  return actionSuccess(SUCCESS_MESSAGES.cancelled);
 }
 
 /** ویرایش تاریخ سفارش ثبت‌شده (فقط مدیر) */
-export async function updateOrderDateAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function updateOrderDateAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdminAction();
   const orderId = formText(formData, "orderId", 40);
   const dateRaw = formText(formData, "placedDate", 10);
-  if (!isUuid(orderId)) fail("سفارش انتخابی معتبر نیست.");
+  if (!isUuid(orderId)) return fail("سفارش انتخابی معتبر نیست.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateRaw)) {
-    fail("تاریخ سفارش معتبر نیست؛ تاریخ را مانند ۱۴۰۵/۱۰/۰۶ (شمسی) وارد کنید.");
+    return fail("تاریخ سفارش معتبر نیست؛ تاریخ را مانند ۱۴۰۵/۱۰/۰۶ (شمسی) وارد کنید.");
   }
   if (dateRaw > tehranTodayKey()) {
-    fail("تاریخ سفارش نمی‌تواند برای آینده باشد.");
+    return fail("تاریخ سفارش نمی‌تواند برای آینده باشد.");
   }
   const supabase = await getServerClient();
   const { error } = await supabase.rpc("update_order_date", {
     p_order_id: orderId,
     p_date: dateRaw,
   });
-  if (error) fail(friendlyError(error.message, "ویرایش تاریخ سفارش ناموفق بود."));
+  if (error) return actionError(friendlyError(error.message, "ویرایش تاریخ سفارش ناموفق بود."));
   revalidateOrderPaths();
-  redirect("/orders?status=updated");
+  return actionSuccess(SUCCESS_MESSAGES.updated);
 }
 
 /** حذف یک قلم از سفارش ثبت‌شده (فقط مدیر) — با برگرداندن موجودی همان قلم */
-export async function removeOrderItemAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function removeOrderItemAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdminAction();
   const orderId = formText(formData, "orderId", 40);
   const itemId = formText(formData, "itemId", 40);
   const reason = formText(formData, "reason", 200);
-  if (!isUuid(orderId) || !isUuid(itemId)) fail("سفارش یا قلم انتخابی معتبر نیست.");
-  if (reason.length < 2) fail("دلیل حذف قلم الزامی است.");
+  if (!isUuid(orderId) || !isUuid(itemId)) return fail("سفارش یا قلم انتخابی معتبر نیست.");
+  if (reason.length < 2) return fail("دلیل حذف قلم الزامی است.");
   const supabase = await getServerClient();
   const { error } = await supabase.rpc("remove_order_item", {
     p_order_id: orderId,
     p_item_id: itemId,
     p_reason: reason,
   });
-  if (error) fail(friendlyError(error.message, "حذف قلم سفارش ناموفق بود."));
+  if (error) return actionError(friendlyError(error.message, "حذف قلم سفارش ناموفق بود."));
   revalidateOrderPaths();
-  redirect("/orders?status=updated");
+  return actionSuccess(SUCCESS_MESSAGES.updated);
 }
 
 /** حذف کامل سفارش (فقط مدیر) — با برگرداندن موجودی و ثبت Audit کامل */
-export async function deleteOrderAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function deleteOrderAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdminAction();
   const orderId = formText(formData, "orderId", 40);
   const reason = formText(formData, "reason", 200);
-  if (!isUuid(orderId)) fail("سفارش انتخابی معتبر نیست.");
-  if (reason.length < 2) fail("دلیل حذف سفارش الزامی است.");
+  if (!isUuid(orderId)) return fail("سفارش انتخابی معتبر نیست.");
+  if (reason.length < 2) return fail("دلیل حذف سفارش الزامی است.");
   const supabase = await getServerClient();
   const { error } = await supabase.rpc("delete_order", {
     p_order_id: orderId,
     p_reason: reason,
   });
-  if (error) fail(friendlyError(error.message, "حذف سفارش ناموفق بود."));
+  if (error) return actionError(friendlyError(error.message, "حذف سفارش ناموفق بود."));
   revalidateOrderPaths();
-  redirect("/orders?status=deleted");
+  return actionSuccess(SUCCESS_MESSAGES.deleted);
 }
 
 function revalidateOrderPaths() {
@@ -323,20 +336,20 @@ function revalidateOrderPaths() {
   revalidatePath("/break-even");
 }
 
-export async function updateDiscountAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function updateDiscountAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdminAction();
   const orderId = formText(formData, "orderId", 40);
   const discount = parseNumberInput(formData.get("discountAmount"));
-  if (!isUuid(orderId) || !Number.isFinite(discount) || discount < 0) fail("مبلغ تخفیف نامعتبر است.");
+  if (!isUuid(orderId) || !Number.isFinite(discount) || discount < 0) {
+    return fail("مبلغ تخفیف نامعتبر است.");
+  }
   const supabase = await getServerClient();
   const { error } = await supabase.rpc("update_order_discount", {
     p_order_id: orderId,
     p_discount_amount: discount,
     p_discount_reason: formText(formData, "discountReason", 200) || null,
   });
-  if (error) fail(friendlyError(error.message, "ویرایش تخفیف ناموفق بود."));
+  if (error) return actionError(friendlyError(error.message, "ویرایش تخفیف ناموفق بود."));
   revalidatePath("/orders");
-  redirect("/orders?status=discount-updated");
+  return actionSuccess(SUCCESS_MESSAGES["discount-updated"]);
 }

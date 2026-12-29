@@ -1,26 +1,14 @@
 import { Suspense } from "react";
-import { Loader2, Plus, Wheat } from "lucide-react";
+import { Wheat } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
-import { SubmitButton } from "@/components/ui/submit-button";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { getAdminClient } from "@/lib/supabase/admin";
-import { createIngredientAction } from "./actions";
+import { IngredientCreateForm } from "./ingredient-create-form";
 import { IngredientsList, type IngredientsListRow, type IngredientsPack } from "./ingredients-list";
 
 export const metadata = { title: "مواد اولیه" };
-
-const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
-const btnPrimary = "inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover";
-
-const MESSAGES: Record<string, { ok: boolean; text: string }> = {
-  created: { ok: true, text: "ماده اولیه جدید ثبت شد." },
-  updated: { ok: true, text: "مشخصات ماده اولیه به‌روزرسانی شد." },
-  "pack-added": { ok: true, text: "اندازه بسته‌بندی اضافه شد." },
-  "error-invalid": { ok: false, text: "ورودی نامعتبر است؛ نام، دسته و حد هشدار را بررسی کنید." },
-  "error-duplicate": { ok: false, text: "ماده اولیه‌ای با همین نام قبلاً ثبت شده است." },
-  "error-save": { ok: false, text: "ذخیره تغییرات ناموفق بود." },
-};
 
 interface IngredientRow {
   id: string; name: string; unit: string; category: string | null;
@@ -28,27 +16,19 @@ interface IngredientRow {
 }
 interface PackRow { id: string; ingredient_id: string; label: string; base_quantity: number; }
 
-export default function IngredientsPage({ searchParams }: PageProps<"/ingredients">) {
+export default function IngredientsPage() {
   return (
     <>
-      <PageHeader
-        title="مواد اولیه"
-        description="مدیریت مستقل مواد اولیه: نام، دسته‌بندی، واحد پایه، موجودی، میانگین قیمت خرید و حد هشدار"
-      />
-      <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری…</div>}>
-        <Content searchParams={searchParams} />
+      <PageHeader title="مواد اولیه" />
+      <Suspense fallback={<SuspenseLoader />}>
+        <Content />
       </Suspense>
     </>
   );
 }
 
-async function Content({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function Content() {
   await requireAdminPage();
-  const params = await searchParams;
-  const statusKey = typeof params.status === "string" ? params.status : "";
-  const status = statusKey
-    ? MESSAGES[statusKey] ?? (statusKey.startsWith("error-") ? { ok: false, text: "عملیات ناموفق بود؛ ورودی را بررسی کنید." } : null)
-    : null;
 
   const db = getAdminClient();
   const [ingRes, invRes, packRes] = await Promise.all([
@@ -84,38 +64,11 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
   return (
     <div className="space-y-4">
-      {status ? (
-        <div className={`rounded-lg border px-3 py-2.5 text-sm ${status.ok ? "border-success/20 bg-success-soft text-success" : "border-danger/20 bg-danger-soft text-danger"}`}>{status.text}</div>
-      ) : null}
-
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader title="ماده اولیه جدید" description="این ماده فقط در انبار، خرید و رسپی دیده می‌شود؛ در منوی مشتری نیست." actions={<Wheat className="h-4 w-4 text-muted" />} />
           <CardBody>
-            <form action={createIngredientAction} className="space-y-2.5">
-              <label className="block text-xs"><span className="mb-1 block font-medium">نام ماده</span>
-                <input name="name" required maxLength={80} placeholder="مثلاً شیر کم‌چرب" className={inputCls} />
-              </label>
-              <label className="block text-xs"><span className="mb-1 block font-medium">دسته‌بندی</span>
-                <input name="category" list="ingredient-categories" maxLength={40} placeholder="مثلاً لبنیات" className={inputCls} />
-              </label>
-              <datalist id="ingredient-categories">
-                {categories.map((c) => <option key={c} value={c} />)}
-              </datalist>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="text-xs"><span className="mb-1 block font-medium">واحد پایه</span>
-                  <select name="unit" className={inputCls}>
-                    <option value="g">گرم</option>
-                    <option value="ml">میلی‌لیتر</option>
-                    <option value="unit">عدد</option>
-                  </select>
-                </label>
-                <label className="text-xs"><span className="mb-1 block font-medium">حد هشدار</span>
-                  <input name="threshold" dir="ltr" inputMode="decimal" placeholder="مثلاً 500" className={inputCls} />
-                </label>
-              </div>
-              <SubmitButton pendingText="در حال افزودن…" className={btnPrimary}><Plus className="h-4 w-4" /> افزودن ماده</SubmitButton>
-            </form>
+            <IngredientCreateForm categories={categories} />
             <p className="mt-2 text-[11px] text-muted">موجودی اولیه با ثبت خرید یا «اصلاح موجودی» اضافه می‌شود.</p>
           </CardBody>
         </Card>

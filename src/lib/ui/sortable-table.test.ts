@@ -102,7 +102,7 @@ describe("مرتب‌سازی جدول — قرارداد کامپوننت و پ
     expect(withRawTable).toEqual(["src/components/ui/sortable-table.tsx"]);
 
     const pagesUsingSortable = [
-      "src/app/(app)/inventory/inventory-list.tsx",
+      // فهرست موجودی انبار به‌درخواست محصول به لیست کارتی تبدیل شد (بجای جدول)
       "src/app/(app)/inventory/page.tsx",
       "src/app/(app)/ingredients/ingredients-list.tsx",
       "src/app/(app)/purchases/page.tsx",
@@ -140,13 +140,14 @@ describe("مرتب‌سازی جدول — قرارداد کامپوننت و پ
     expect(expenses).toContain('key: "amount"');
   });
 
-  it("مقادیر مرتب‌سازی خام (عدد/تاریخ) هستند نه متن فرمت‌شده", () => {
+  it("مقادیر مرتب‌سازی/وضعیت خام (عدد/تاریخ) هستند نه متن فرمت‌شده", () => {
     const inventory = readFileSync(
       path.join(process.cwd(), "src/app/(app)/inventory/inventory-list.tsx"),
       "utf8",
     );
-    // عدد واقعی، نه «۱٬۲۳۴ تومان»
-    expect(inventory).toContain("sort: { name: r.name, qty: r.qty, value: r.value, status: statusRank(r) }");
+    // وضعیت با مقایسه عدد واقعی (بجای جدول، لیست کارتی) — عدد واقعی، نه «۱٬۲۳۴ تومان»
+    expect(inventory).toContain("r.qty <= 0");
+    expect(inventory).toContain("r.threshold > 0 && r.qty <= r.threshold");
     const analytics = readFileSync(
       path.join(process.cwd(), "src/app/(app)/analytics/page.tsx"),
       "utf8",

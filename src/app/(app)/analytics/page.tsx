@@ -1,6 +1,10 @@
 import { Suspense } from "react";
-import { Loader2 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { KpiCard } from "@/components/ui/kpi-card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
+import { JalaliDateInput } from "@/components/ui/jalali-date-input";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { PageHeader } from "@/components/ui/page-header";
 import { SortableTable } from "@/components/ui/sortable-table";
 import { BusyHoursChart, PaymentPieChart, SalesTrendChart, SimpleBarChart } from "@/components/charts/charts";
@@ -8,19 +12,16 @@ import { requireAdminPage } from "@/lib/auth/guards";
 import { defaultRangeKeys } from "@/lib/data/reports";
 import { loadSalesReport } from "@/lib/data/reports";
 import { isValidDayKey } from "@/lib/date/range";
-import { formatJalali } from "@/lib/date/jalali";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { io } from "next/cache";
 
 export const metadata = { title: "گزارش‌ها و تحلیل فروش" };
 
-const inputCls = "rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
-
 export default function AnalyticsPage({ searchParams }: PageProps<"/analytics">) {
   return (
     <>
-      <PageHeader title="گزارش‌ها و تحلیل فروش" description="فروش، سود، محصولات، روش‌های پرداخت، ساعت‌های شلوغ، ضایعات و مصرف نظری/واقعی" />
-      <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال محاسبه گزارش…</div>}>
+      <PageHeader title="گزارش‌ها و تحلیل فروش" />
+      <Suspense fallback={<SuspenseLoader text="در حال محاسبه گزارش…" />}>
         <Content searchParams={searchParams} />
       </Suspense>
     </>
@@ -43,28 +44,31 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
     <div className="space-y-4">
       <Card>
         <CardBody>
-          <form method="get" className="flex flex-wrap items-end gap-3">
-            <label className="text-xs"><span className="mb-1 block font-medium">از تاریخ (شمسی: {formatJalali(`${fromKey}T12:00:00Z`, { style: "short" })})</span><input type="date" name="from" defaultValue={fromKey} className={inputCls} /></label>
-            <label className="text-xs"><span className="mb-1 block font-medium">تا تاریخ (شمسی: {formatJalali(`${safeTo}T12:00:00Z`, { style: "short" })})</span><input type="date" name="to" defaultValue={safeTo} className={inputCls} /></label>
-            <button className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover">اعمال بازه</button>
-            <span className="text-[11px] text-muted">تاریخ‌ها میلادی وارد می‌شوند و در رابط به شمسی نمایش داده می‌شوند.</span>
+          {/* فرم فیلتر GET است تا بازه (?from/to) در آدرس بماند و قابل اشتراک باشد */}
+          <form method="get" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <JalaliDateInput name="from" defaultValue={fromKey} label="از تاریخ" />
+            <JalaliDateInput name="to" defaultValue={safeTo} label="تا تاریخ" />
+            <div className="flex items-end">
+              <SubmitButton size="sm">اعمال بازه</SubmitButton>
+            </div>
           </form>
+          <p className="mt-2 text-[11px] text-muted">تاریخ‌ها شمسی وارد می‌شوند (مثلاً ۱۴۰۵/۰۹/۲۶) و به سرور به شکل میلادی استاندارد ارسال می‌شوند.</p>
         </CardBody>
       </Card>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="فروش ناخالص" value={formatToman(r.grossSales)} />
-        <Kpi label="تخفیف‌ها" value={formatToman(r.discounts)} />
-        <Kpi label="فروش خالص" value={formatToman(r.netSales)} />
-        <Kpi label="تعداد سفارش پرداخت‌شده" value={formatNumber(r.ordersCount)} />
-        <Kpi label="بهای مواد مصرفی" value={formatToman(r.cogs)} />
-        <Kpi label="هزینه ضایعات" value={formatToman(r.wasteCost)} tone={r.wastePercent > 5 ? "warning" : undefined} />
-        <Kpi label="سود ناخالص" value={formatToman(r.grossProfit)} tone={r.grossProfit < 0 ? "danger" : "success"} />
-        <Kpi label="هزینه‌های عملیاتی" value={formatToman(r.operatingExpenses)} />
-        <Kpi label="سود خالص" value={formatToman(r.netProfit)} tone={r.netProfit < 0 ? "danger" : "success"} />
-        <Kpi label="خرید موجودی (خروج نقدی)" value={formatToman(r.purchasesCash)} />
-        <Kpi label="ارزش فعلی انبار" value={formatToman(r.inventoryValue)} />
-        <Kpi label="پرت از مصرف + ضایعات" value={`${formatNumber(r.wastePercent, { fractionDigits: 1 })}٪`} />
+        <KpiCard label="فروش ناخالص" value={formatToman(r.grossSales)} />
+        <KpiCard label="تخفیف‌ها" value={formatToman(r.discounts)} />
+        <KpiCard label="فروش خالص" value={formatToman(r.netSales)} />
+        <KpiCard label="تعداد سفارش پرداخت‌شده" value={formatNumber(r.ordersCount)} />
+        <KpiCard label="بهای مواد مصرفی" value={formatToman(r.cogs)} />
+        <KpiCard label="هزینه ضایعات" value={formatToman(r.wasteCost)} tone={r.wastePercent > 5 ? "warning" : undefined} />
+        <KpiCard label="سود ناخالص" value={formatToman(r.grossProfit)} tone={r.grossProfit < 0 ? "danger" : "success"} />
+        <KpiCard label="هزینه‌های عملیاتی" value={formatToman(r.operatingExpenses)} />
+        <KpiCard label="سود خالص" value={formatToman(r.netProfit)} tone={r.netProfit < 0 ? "danger" : "success"} />
+        <KpiCard label="خرید موجودی (خروج نقدی)" value={formatToman(r.purchasesCash)} />
+        <KpiCard label="ارزش فعلی انبار" value={formatToman(r.inventoryValue)} />
+        <KpiCard label="پرت از مصرف + ضایعات" value={`${formatNumber(r.wastePercent, { fractionDigits: 1 })}٪`} />
       </div>
 
       {r.lowStockCount > 0 || r.lowMargin.length > 0 ? (
@@ -75,20 +79,20 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       ) : null}
 
       <Card>
-        <CardHeader title="روند فروش و سود روزانه" description="فروش خالص و سود ناخالص (فروش منهای بهای مواد و ضایعات) به تفکیک روز" />
+        <CardHeader title="روند فروش و سود روزانه" />
         <CardBody><SalesTrendChart data={r.daily} /></CardBody>
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card><CardHeader title="پرفروش‌ترین محصولات بر اساس درآمد" /><CardBody>{top.length === 0 ? <Empty /> : <SimpleBarChart data={top.map((p) => ({ label: p.name, value: Math.round(p.revenue) }))} />}</CardBody></Card>
+        <Card><CardHeader title="پرفروش‌ترین محصولات بر اساس درآمد" /><CardBody>{top.length === 0 ? <EmptyState>داده‌ای برای نمایش نیست.</EmptyState> : <SimpleBarChart data={top.map((p) => ({ label: p.name, value: Math.round(p.revenue) }))} />}</CardBody></Card>
         <Card><CardHeader title="نمودار روش‌های پرداخت" /><CardBody><PaymentPieChart data={r.byPayment} /></CardBody></Card>
         <Card><CardHeader title="ساعت‌های شلوغ (تعداد سفارش)" /><CardBody><BusyHoursChart data={r.byHour} /></CardBody></Card>
-        <Card><CardHeader title="عملکرد دسته‌بندی‌ها" /><CardBody>{r.byCategory.length === 0 ? <Empty /> : <SimpleBarChart data={r.byCategory.map((c) => ({ label: c.name, value: Math.round(c.revenue) }))} />}</CardBody></Card>
+        <Card><CardHeader title="عملکرد دسته‌بندی‌ها" /><CardBody>{r.byCategory.length === 0 ? <EmptyState>داده‌ای برای نمایش نیست.</EmptyState> : <SimpleBarChart data={r.byCategory.map((c) => ({ label: c.name, value: Math.round(c.revenue) }))} />}</CardBody></Card>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="عملکرد محصولات" description="فروش، بهای تمام‌شده، سود و حاشیه سود" />
+          <CardHeader title="عملکرد محصولات" />
           <SortableTable
             tableClassName="w-full min-w-[600px] text-sm"
             emptyMessage="فروشی در این بازه ثبت نشده است."
@@ -120,12 +124,12 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         </Card>
         <div className="space-y-4">
           <Card>
-            <CardHeader title="کم‌فروش‌ترین محصولات" description="کمترین درآمد در بازه" />
+            <CardHeader title="کم‌فروش‌ترین محصولات" />
             <CardBody>
-              {least.length === 0 ? <Empty /> : (
+              {least.length === 0 ? <EmptyState>داده‌ای برای نمایش نیست.</EmptyState> : (
                 <ul className="space-y-1 text-xs">{least.map((p) => <li key={p.productId ?? p.name} className="flex justify-between rounded border border-border bg-background px-2 py-1.5"><span>{p.name}</span><span>{formatToman(p.revenue)}</span></li>)}</ul>
               )}
-              {r.products.length === 0 ? <p className="mt-2 text-[11px] text-muted">در این بازه هیچ محصولی فروش نداشته است.</p> : null}
+              {r.products.length === 0 ? <EmptyState className="mt-2 py-0">در این بازه هیچ محصولی فروش نداشته است.</EmptyState> : null}
             </CardBody>
           </Card>
           <Card>
@@ -133,11 +137,11 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
             <CardBody className="grid gap-3 sm:grid-cols-2">
               <div>
                 <p className="mb-1 text-xs font-semibold text-muted">هزینه‌ها</p>
-                {r.expensesByCategory.length === 0 ? <Empty /> : <ul className="space-y-1 text-xs">{r.expensesByCategory.map((e) => <li key={e.name} className="flex justify-between gap-2 rounded border border-border bg-background px-2 py-1.5"><span>{e.name} ({e.kind === "fixed" ? "ثابت" : "متغیر"})</span><span>{formatToman(e.amount)}</span></li>)}</ul>}
+                {r.expensesByCategory.length === 0 ? <EmptyState>داده‌ای برای نمایش نیست.</EmptyState> : <ul className="space-y-1 text-xs">{r.expensesByCategory.map((e) => <li key={e.name} className="flex justify-between gap-2 rounded border border-border bg-background px-2 py-1.5"><span>{e.name} ({e.kind === "fixed" ? "ثابت" : "متغیر"})</span><span>{formatToman(e.amount)}</span></li>)}</ul>}
               </div>
               <div>
                 <p className="mb-1 text-xs font-semibold text-muted">ضایعات</p>
-                {r.wasteByCategory.length === 0 ? <Empty /> : <ul className="space-y-1 text-xs">{r.wasteByCategory.map((w) => <li key={w.name} className="flex justify-between gap-2 rounded border border-border bg-background px-2 py-1.5"><span>{w.name}</span><span>{formatToman(w.amount)}</span></li>)}</ul>}
+                {r.wasteByCategory.length === 0 ? <EmptyState>داده‌ای برای نمایش نیست.</EmptyState> : <ul className="space-y-1 text-xs">{r.wasteByCategory.map((w) => <li key={w.name} className="flex justify-between gap-2 rounded border border-border bg-background px-2 py-1.5"><span>{w.name}</span><span>{formatToman(w.amount)}</span></li>)}</ul>}
               </div>
             </CardBody>
           </Card>
@@ -145,7 +149,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       </div>
 
       <Card>
-        <CardHeader title="مصرف نظری در برابر مصرف واقعی" description="نظری: از روی دستور پخت فعلی و اقلام فروش‌رفته · واقعی: حرکت‌های مصرف و ضایعات ثبت‌شده در انبار" />
+        <CardHeader title="مصرف نظری در برابر مصرف واقعی" />
         <SortableTable
           tableClassName="w-full min-w-[560px] text-sm"
           emptyMessage="در این بازه مصرفی ثبت نشده است."
@@ -174,8 +178,3 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   );
 }
 
-function Kpi({ label, value, tone }: { label: string; value: string; tone?: "success" | "danger" | "warning" }) {
-  const color = tone === "success" ? "text-success" : tone === "danger" ? "text-danger" : tone === "warning" ? "text-warning" : "text-foreground";
-  return <Card><CardBody><p className="text-[11px] text-muted">{label}</p><p className={`mt-1 text-base font-bold ${color}`}>{value}</p></CardBody></Card>;
-}
-function Empty() { return <p className="py-4 text-center text-xs text-muted">داده‌ای برای نمایش نیست.</p>; }

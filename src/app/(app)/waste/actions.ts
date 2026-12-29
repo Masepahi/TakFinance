@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { actionError, actionSuccess, type ActionState } from "@/lib/action-state";
+import { requireAdminAction } from "@/lib/auth/action-guards";
 import { logAudit } from "@/lib/auth/audit";
-import { getCurrentUser } from "@/lib/auth/session";
 import { friendlyError } from "@/lib/errors";
 import { formText, isUuid, parseNumberInput } from "@/lib/format/parse";
 import { getServerClient } from "@/lib/supabase/server";
@@ -17,17 +17,18 @@ function refresh() {
   revalidatePath("/");
 }
 
-export async function recordWasteAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function recordWasteAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const user = await requireAdminAction();
 
   const targetType = formText(formData, "targetType", 20);
   const category = formText(formData, "category", 20);
   const quantity = parseNumberInput(formData.get("quantity"));
   const reason = formText(formData, "reason", 200);
   if (!VALID_CATEGORIES.includes(category) || !Number.isFinite(quantity) || quantity <= 0 || reason.length < 2) {
-    redirect("/waste?error=" + encodeURIComponent("ورودی‌های ثبت ضایعات را کامل کنید."));
+    return actionError("ورودی‌های ثبت ضایعات را کامل کنید.");
   }
   const supabase = await getServerClient();
 
@@ -35,7 +36,7 @@ export async function recordWasteAction(formData: FormData): Promise<void> {
   if (targetType === "product") {
     const productId = formText(formData, "productId", 40);
     if (!isUuid(productId)) {
-      redirect("/waste?error=" + encodeURIComponent("محصول انتخابی معتبر نیست."));
+      return actionError("محصول انتخابی معتبر نیست.");
     }
     const { data: product } = await supabase
       .from("products")
@@ -44,7 +45,7 @@ export async function recordWasteAction(formData: FormData): Promise<void> {
       .is("deleted_at", null)
       .maybeSingle();
     if (!product) {
-      redirect("/waste?error=" + encodeURIComponent("محصول انتخابی پیدا نشد."));
+      return actionError("محصول انتخابی پیدا نشد.");
     }
     const unitCost = Number(product.cost_cache ?? 0);
     const { error } = await supabase.from("waste_records").insert({
@@ -57,7 +58,7 @@ export async function recordWasteAction(formData: FormData): Promise<void> {
       recorded_by: user.id,
     });
     if (error) {
-      redirect("/waste?error=" + encodeURIComponent(friendlyError(error.message, "ثبت ضایعات محصول ناموفق بود.")));
+      return actionError(friendlyError(error.message, "ثبت ضایعات محصول ناموفق بود."));
     }
     await logAudit({
       action: "create",
@@ -66,13 +67,15 @@ export async function recordWasteAction(formData: FormData): Promise<void> {
       after: { target: "product", product_id: productId, quantity, category, reason, unit_cost: unitCost },
     });
     refresh();
-    redirect("/waste?status=created-product");
+    // موفقیتِ این مسیر قبلاً با کلید وضعیت created-product در آدرس گزارش می‌شد؛
+    // اکنون با actionSuccess و toast (useActionToast در فرم) — بدون ناوبری.
+    return actionSuccess("ضایعات محصول ثبت شد (هزینه بر اساس بهای تمام‌شده؛ بدون تغییر موجودی انبار).");
   }
 
   // ---------- ضایعات ماده اولیه (کسر خودکار موجودی) ----------
   const ingredientId = formText(formData, "ingredientId", 40);
   if (!isUuid(ingredientId)) {
-    redirect("/waste?error=" + encodeURIComponent("ماده اولیه انتخابی معتبر نیست."));
+    return actionError("ماده اولیه انتخابی معتبر نیست.");
   }
   const { error } = await supabase.rpc("record_waste", {
     p_ingredient_id: ingredientId,
@@ -80,7 +83,9 @@ export async function recordWasteAction(formData: FormData): Promise<void> {
     p_quantity: quantity,
     p_reason: reason,
   });
-  if (error) redirect("/waste?error=" + encodeURIComponent(friendlyError(error.message, "ثبت ضایعات ناموفق بود؛ موجودی ماده را بررسی کنید.")));
+  if (error) {
+    return actionError(friendlyError(error.message, "ثبت ضایعات ناموفق بود؛ موجودی ماده را بررسی کنید."));
+  }
   refresh();
-  redirect("/waste?status=created");
+  return actionSuccess("ضایعات ماده اولیه ثبت شد و از موجودی کسر گردید.");
 }

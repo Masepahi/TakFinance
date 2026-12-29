@@ -1,34 +1,21 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { ArrowLeft, Layers, Loader2, Pencil, Plus, RefreshCcw, Tag } from "lucide-react";
+import { ArrowLeft, Layers, Pencil, Tag } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { SortableTable } from "@/components/ui/sortable-table";
-import { SubmitButton } from "@/components/ui/submit-button";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatJalali } from "@/lib/date/jalali";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { getAdminClient } from "@/lib/supabase/admin";
-import {
-  createProductAction,
-  recalcCostsAction,
-  updateProductAction,
-} from "./actions";
+import { ProductCreateForm, type ProductCategoryOption } from "./product-create-form";
+import { ProductEditRow } from "./product-edit-row";
+import { RecalcCostsForm } from "./recalc-costs-form";
 
 export const metadata = { title: "محصولات و منو" };
-
-const STATUS: Record<string, { tone: "success" | "danger"; text: string }> = {
-  "product-created": { tone: "success", text: "محصول جدید ساخته شد." },
-  "product-updated": { tone: "success", text: "محصول به‌روزرسانی شد." },
-  "costs-recalculated": { tone: "success", text: "بهای تمام‌شده همه محصولات بازمحاسبه شد." },
-  "error-name": { tone: "danger", text: "نام واردشده کوتاه یا نامعتبر است." },
-  "error-price": { tone: "danger", text: "قیمت باید عددی و نامنفی باشد." },
-  "error-duplicate": { tone: "danger", text: "نام تکراری است." },
-  "error-not-found": { tone: "danger", text: "مورد انتخابی پیدا نشد." },
-  "error-invalid": { tone: "danger", text: "ورودی نامعتبر است." },
-  "error-save": { tone: "danger", text: "ذخیره تغییرات ناموفق بود." },
-};
 
 interface CategoryRow { id: string; name: string; description: string | null; is_active: boolean; sort_order: number; }
 interface ProductRow {
@@ -41,28 +28,18 @@ interface PriceHistRow { id: string; product_id: string; old_price: number | nul
 export default function ProductsPage({ searchParams }: PageProps<"/products">) {
   return (
     <>
-      <PageHeader title="محصولات و منو" description="مدیریت محصولات، دسته‌بندی، قیمت و حاشیه سود" />
-      <Suspense fallback={<Fallback />}>
+      <PageHeader title="محصولات و منو" />
+      <Suspense fallback={<SuspenseLoader />}>
         <Content searchParams={searchParams} />
       </Suspense>
     </>
   );
 }
 
-function Fallback() {
-  return (
-    <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted">
-      <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> در حال بارگذاری…
-    </div>
-  );
-}
-
 async function Content({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdminPage();
   const params = await searchParams;
-  const statusKey = typeof params.status === "string" ? params.status : "";
   const categoryFilter = typeof params.category === "string" ? params.category : "";
-  const msg = STATUS[statusKey];
   const db = getAdminClient();
 
   const [catsRes, prodsRes, histRes, costHistRes] = await Promise.all([
@@ -85,9 +62,11 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const prodName = new Map(products.map((p) => [p.id, p.name]));
   const lowMarginCount = products.filter((p) => p.is_active && p.margin_cache !== null && p.margin_cache < 30).length;
 
+  const categoryOptions: ProductCategoryOption[] = categories.map((c) => ({ id: c.id, name: c.name }));
+  const activeCategoryOptions = categories.filter((c) => c.is_active).map((c) => ({ id: c.id, name: c.name }));
+
   return (
     <div className="space-y-4">
-      {msg ? <Notice tone={msg.tone} text={msg.text} /> : null}
       {filteredCategory ? (
         <div className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2 text-sm">
           <span>نمایش محصولات دسته «{filteredCategory.name}» ({formatNumber(products.length)} محصول)</span>
@@ -99,27 +78,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         <Card>
           <CardHeader title="ساخت محصول جدید" description="قیمت فروش؛ بهای تمام‌شده پس از ساخت دستور پخت محاسبه می‌شود." />
           <CardBody>
-            <form action={createProductAction} className="space-y-3">
-              <Field label="نام محصول"><input name="name" required maxLength={100} className={inputCls} /></Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="دسته‌بندی">
-                  <select name="categoryId" className={inputCls}>
-                    <option value="">بدون دسته</option>
-                    {categories.filter((c) => c.is_active).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </Field>
-                <Field label="قیمت فروش (تومان)"><input name="price" inputMode="decimal" required dir="ltr" className={inputCls} /></Field>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="اندازه (اختیاری)"><input name="sizeLabel" maxLength={40} placeholder="مثلاً بزرگ" className={inputCls} /></Field>
-                <div className="flex items-end gap-3 pb-2 text-xs">
-                  <label className="flex items-center gap-1.5"><input type="checkbox" name="isActive" defaultChecked className="accent-[var(--color-primary)]" /> فعال</label>
-                  <label className="flex items-center gap-1.5"><input type="checkbox" name="isSeasonal" className="accent-[var(--color-primary)]" /> فصلی</label>
-                </div>
-              </div>
-              <Field label="توضیحات (اختیاری)"><input name="description" maxLength={300} className={inputCls} /></Field>
-              <SubmitButton pendingText="در حال افزودن…" type="submit" className={btnPrimary}><Plus className="h-4 w-4" /> افزودن محصول</SubmitButton>
-            </form>
+            <ProductCreateForm categories={activeCategoryOptions} />
           </CardBody>
         </Card>
 
@@ -135,7 +94,9 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                   </span>
                 </li>
               ))}
-              {categories.length === 0 ? <li className="text-xs text-muted">دسته‌بندی ثبت نشده است.</li> : null}
+              {categories.length === 0 ? (
+                <li className="w-full list-none"><EmptyState icon={<Tag />}>دسته‌بندی ثبت نشده است.</EmptyState></li>
+              ) : null}
             </ul>
             <Link href="/categories" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
               مدیریت دسته‌بندی‌ها <ArrowLeft className="h-3 w-3" />
@@ -144,13 +105,11 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
         </Card>
 
         <Card>
-          <CardHeader title="خلاصه و ابزارها" description="وضعیت منو در یک نگاه" />
+          <CardHeader title="خلاصه و ابزارها" />
           <CardBody className="space-y-3 text-sm">
             <div className="flex justify-between"><span className="text-muted">محصولات فعال</span><span className="font-semibold">{formatNumber(products.filter((p) => p.is_active).length)} از {formatNumber(products.length)}</span></div>
             <div className="flex justify-between"><span className="text-muted">محصولات کم‌حاشیه (زیر ۳۰٪)</span><span className={lowMarginCount > 0 ? "font-semibold text-danger" : "font-semibold"}>{formatNumber(lowMarginCount)}</span></div>
-            <form action={recalcCostsAction}>
-              <SubmitButton pendingText="در حال بازمحاسبه…" className={btnSecondary}><RefreshCcw className="h-4 w-4" /> بازمحاسبه بهای تمام‌شده</SubmitButton>
-            </form>
+            <RecalcCostsForm />
             <div>
               <h3 className="mb-1.5 text-xs font-semibold text-muted">آخرین تغییرات قیمت فروش</h3>
               <ul className="space-y-1 text-xs text-muted">
@@ -187,7 +146,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       </div>
 
       <Card>
-        <CardHeader title={`فهرست محصولات (${formatNumber(products.length)})`} description="قیمت، بهای تمام‌شده، حاشیه سود و ویرایش محصول" actions={<Layers className="h-4 w-4 text-muted" />} />
+        <CardHeader title={`فهرست محصولات (${formatNumber(products.length)})`} actions={<Layers className="h-4 w-4 text-muted" />} />
         <SortableTable
           tableClassName="w-full min-w-[760px] border-collapse text-sm"
           rowClassName="border-b border-border align-top last:border-0"
@@ -239,22 +198,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                 <td key="actions" className="px-3 py-3">
                   <details>
                     <summary className="inline-flex cursor-pointer items-center gap-1 text-xs text-primary"><Pencil className="h-3.5 w-3.5" /> ویرایش</summary>
-                    <form action={updateProductAction} className="mt-2 w-64 space-y-2 rounded-lg border border-border bg-background p-3">
-                      <input type="hidden" name="id" value={p.id} />
-                      <input name="name" defaultValue={p.name} required className={inputCls} aria-label="نام" />
-                      <select name="categoryId" defaultValue={p.category_id ?? ""} className={inputCls} aria-label="دسته">
-                        <option value="">بدون دسته</option>
-                        {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                      </select>
-                      <input name="price" defaultValue={p.price} dir="ltr" className={inputCls} aria-label="قیمت" />
-                      <input name="sizeLabel" defaultValue={p.size_label ?? ""} placeholder="اندازه" className={inputCls} aria-label="اندازه" />
-                      <input name="description" defaultValue={p.description ?? ""} placeholder="توضیحات" className={inputCls} aria-label="توضیحات" />
-                      <div className="flex gap-3 text-xs">
-                        <label className="flex items-center gap-1"><input type="checkbox" name="isActive" defaultChecked={p.is_active} className="accent-[var(--color-primary)]" /> فعال</label>
-                        <label className="flex items-center gap-1"><input type="checkbox" name="isSeasonal" defaultChecked={p.is_seasonal} className="accent-[var(--color-primary)]" /> فصلی</label>
-                      </div>
-                      <SubmitButton pendingText="در حال ذخیره…" className={btnPrimary}>ذخیره</SubmitButton>
-                    </form>
+                    <ProductEditRow product={p} categories={categoryOptions} />
                   </details>
                 </td>,
               ],
@@ -271,24 +215,3 @@ function ErrorCard() {
     <Card className="mx-auto max-w-lg"><CardBody className="text-sm text-danger">خواندن محصولات ناموفق بود. تنظیمات اتصال Supabase را بررسی کنید.</CardBody></Card>
   );
 }
-
-function Notice({ tone, text }: { tone: "success" | "danger"; text: string }) {
-  return (
-    <div role="status" className={`rounded-lg border px-3 py-2.5 text-sm ${tone === "success" ? "border-success/20 bg-success-soft text-success" : "border-danger/20 bg-danger-soft text-danger"}`}>
-      {text}
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-xs font-medium text-foreground">{label}</span>
-      {children}
-    </label>
-  );
-}
-
-const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
-const btnPrimary = "inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover";
-const btnSecondary = "inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground hover:border-border-strong";

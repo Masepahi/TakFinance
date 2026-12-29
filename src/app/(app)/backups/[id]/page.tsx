@@ -1,11 +1,15 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowLeft, Download, FileJson, Loader2 } from "lucide-react";
+import { ArrowLeft, Download, FileJson } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { KpiCard } from "@/components/ui/kpi-card";
+import { MiniRow } from "@/components/ui/key-value-row";
 import { PageHeader } from "@/components/ui/page-header";
 import { SortableTable } from "@/components/ui/sortable-table";
 import { SalesTrendChart } from "@/components/charts/charts";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { BACKUP_TABLES, isBackupTable } from "@/lib/data/csv";
 import { parseBackupJson, summarizeBackup } from "@/lib/data/backup";
@@ -18,8 +22,8 @@ export const metadata = { title: "مشاهده بایگانی پشتیبان" };
 export default function BackupArchivePage({ params }: PageProps<"/backups/[id]">) {
   return (
     <>
-      <PageHeader title="مشاهده بایگانی" description="گزارش‌ها و نمودارهای این پشتیبان بدون بازیابی یا تغییر داده زنده" badge={<Badge tone="brand">بایگانی</Badge>} />
-      <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال خواندن فایل بایگانی…</div>}>
+      <PageHeader title="مشاهده بایگانی" badge={<Badge tone="brand">بایگانی</Badge>} />
+      <Suspense fallback={<SuspenseLoader text="در حال خواندن فایل بایگانی…" />}>
         <Content params={params} />
       </Suspense>
     </>
@@ -43,17 +47,25 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
     <div className="space-y-4">
       <Link href="/backups" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"><ArrowLeft className="h-3.5 w-3.5 rotate-180" /> بازگشت به فهرست پشتیبان‌ها</Link>
       <Card>
-        <CardHeader title={`اطلاعات بایگانی — ${formatJalaliDateTime(payload.meta.createdAt, "fa")}`} description={`نسخه برنامه: ${payload.meta.appVersion} · وضعیت: ${row.status === "ok" ? "سالم" : row.status}`} actions={<a href={`/api/backups/${id}?format=json`} className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground"><Download className="h-3.5 w-3.5" /> دانلود JSON کامل</a>} />
+        <CardHeader
+          title={`اطلاعات بایگانی — ${formatJalaliDateTime(payload.meta.createdAt, "fa")}`}
+          description={`نسخه برنامه: ${payload.meta.appVersion} · وضعیت: ${row.status === "ok" ? "سالم" : row.status}`}
+          actions={
+            <Button asChild variant="outline" size="xs">
+              <a href={`/api/backups/${id}?format=json`}><Download aria-hidden /> دانلود JSON کامل</a>
+            </Button>
+          }
+        />
         <CardBody className="space-y-3">
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Kpi label="سفارش‌های پرداخت‌شده" value={formatNumber(summary.ordersCount)} />
-            <Kpi label="فروش خالص" value={formatToman(summary.netSales)} />
-            <Kpi label="بهای مواد (COGS)" value={formatToman(summary.cogs)} />
-            <Kpi label="هزینه ضایعات" value={formatToman(summary.wasteCost)} />
-            <Kpi label="سود ناخالص" value={formatToman(summary.grossProfit)} />
-            <Kpi label="هزینه‌های ثبت‌شده" value={formatToman(summary.expenses)} />
-            <Kpi label="سود خالص" value={formatToman(summary.netProfit)} />
-            <Kpi label="تعداد جدول‌ها" value={formatNumber(tableNames.length)} />
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <KpiCard label="سفارش‌های پرداخت‌شده" value={formatNumber(summary.ordersCount)} />
+            <KpiCard label="فروش خالص" value={formatToman(summary.netSales)} />
+            <KpiCard label="بهای مواد (COGS)" value={formatToman(summary.cogs)} />
+            <KpiCard label="هزینه ضایعات" value={formatToman(summary.wasteCost)} />
+            <KpiCard label="سود ناخالص" value={formatToman(summary.grossProfit)} />
+            <KpiCard label="هزینه‌های ثبت‌شده" value={formatToman(summary.expenses)} />
+            <KpiCard label="سود خالص" value={formatToman(summary.netProfit)} />
+            <KpiCard label="تعداد جدول‌ها" value={formatNumber(tableNames.length)} />
           </div>
           {summary.daily.length > 0 ? (
             <div className="rounded-lg border border-border bg-background p-3">
@@ -64,14 +76,20 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           {summary.topProducts.length > 0 ? (
             <div>
               <p className="mb-1 text-xs font-semibold text-muted">پرفروش‌ترین محصولات بایگانی</p>
-              <ul className="grid gap-1 sm:grid-cols-2">{summary.topProducts.map((p) => <li key={p.name} className="flex justify-between rounded border border-border bg-background px-2 py-1.5 text-xs"><span>{p.name} × {formatNumber(p.quantity)}</span><span>{formatToman(p.revenue)}</span></li>)}</ul>
+              <ul className="grid gap-1 sm:grid-cols-2">
+                {summary.topProducts.map((p) => (
+                  <li key={p.name}>
+                    <MiniRow left={`${p.name} × ${formatNumber(p.quantity)}`} right={formatToman(p.revenue)} />
+                  </li>
+                ))}
+              </ul>
             </div>
           ) : null}
         </CardBody>
       </Card>
 
       <Card>
-        <CardHeader title="بخش‌های موجود در بایگانی" description="تعداد رکوردهای هر بخش و امکان دانلود خروجی سازگار با اکسل" actions={<FileJson className="h-4 w-4 text-muted" />} />
+        <CardHeader title="بخش‌های موجود در بایگانی" actions={<FileJson className="h-4 w-4 text-muted" />} />
         <SortableTable
           tableClassName="w-full min-w-[520px] text-sm"
           emptyMessage="جدولی در این بایگانی وجود ندارد."
@@ -86,7 +104,11 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
             cells: [
               <td key="table" className="px-3 py-2 font-mono text-xs" dir="ltr">{t}</td>,
               <td key="count" className="px-3 py-2 text-xs">{formatNumber((payload.data[t] ?? []).length)}</td>,
-              <td key="csv" className="px-3 py-2"><a href={`/api/backups/${id}?format=csv&table=${t}`} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><Download className="h-3.5 w-3.5" /> دانلود CSV</a></td>,
+              <td key="csv" className="px-3 py-2">
+                <Button asChild variant="link" size="xs">
+                  <a href={`/api/backups/${id}?format=csv&table=${t}`}><Download aria-hidden /> دانلود CSV</a>
+                </Button>
+              </td>,
             ],
           }))}
         />
@@ -94,8 +116,4 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
       <p className="text-[11px] text-muted">این صفحه فقط فایل بایگانی را می‌خواند و هیچ داده‌ای را به پایگاه داده زنده برنمی‌گرداند. قابلیت‌های بازگردانی در BACKUP_AND_RECOVERY.md توضیح داده شده است.</p>
     </div>
   );
-}
-
-function Kpi({ label, value }: { label: string; value: string }) {
-  return <div className="rounded-lg border border-border bg-background px-3 py-2"><p className="text-[11px] text-muted">{label}</p><p className="mt-1 text-sm font-bold">{value}</p></div>;
 }

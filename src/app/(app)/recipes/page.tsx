@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { BookOpen, Loader2, Plus, Trash2 } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { SortableTable } from "@/components/ui/sortable-table";
-import { SubmitButton } from "@/components/ui/submit-button";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { getAdminClient } from "@/lib/supabase/admin";
-import { addRecipeItemAction, removeRecipeItemAction, saveRecipeAction } from "./actions";
+import { RecipeAddItemForm } from "./recipe-add-item-form";
 import { RecipeProductList } from "./product-list";
+import { RecipeRemoveItemForm } from "./recipe-remove-item-form";
+import { RecipeSaveForm } from "./recipe-save-form";
 
 export const metadata = { title: "دستور پخت و بهای تمام‌شده" };
 
@@ -19,15 +22,12 @@ interface RecipeRow { id: string; product_id: string; yield_quantity: number; no
 interface RecipeItemRow { id: string; recipe_id: string; ingredient_id: string; quantity: number; }
 
 const UNIT_LABELS: Record<string, string> = { g: "گرم", ml: "میلی‌لیتر", unit: "عدد" };
-const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
-const btnPrimary = "inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover";
-const btnTiny = "inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground";
 
 export default function RecipesPage({ searchParams }: PageProps<"/recipes">) {
   return (
     <>
-      <PageHeader title="دستور پخت و بهای تمام‌شده" description="ترکیب مواد اولیه هر محصول و محاسبه خودکار بهای تمام‌شده و حاشیه سود" />
-      <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری…</div>}>
+      <PageHeader title="دستور پخت و بهای تمام‌شده" />
+      <Suspense fallback={<SuspenseLoader />}>
         <Content searchParams={searchParams} />
       </Suspense>
     </>
@@ -38,7 +38,6 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   await requireAdminPage();
   const params = await searchParams;
   const selectedId = typeof params.product === "string" ? params.product : "";
-  const statusKey = typeof params.status === "string" ? params.status : "";
   const db = getAdminClient();
   const [productsRes, ingredientsRes, recipesRes, itemsRes] = await Promise.all([
     db.from("products").select("id, name, price, cost_cache, margin_cache").is("deleted_at", null).order("name"),
@@ -59,24 +58,12 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const computedCost = combinedCost / yieldQty;
   const hasUnpricedIngredient = recipeItems.some((it) => (ingMap.get(it.ingredient_id)?.average_cost ?? 0) <= 0);
 
-  const messages: Record<string, string> = {
-    saved: "دستور پخت ذخیره شد.",
-    "item-added": "ماده اولیه به دستور پخت اضافه شد.",
-    "item-removed": "ماده اولیه حذف شد.",
-    "error-invalid": "ورودی نامعتبر است.",
-    "error-yield": "مقدار خروجی دستور پخت باید بیشتر از صفر باشد.",
-    "error-save": "ذخیره تغییرات ناموفق بود.",
-  };
-  const statusMsg = messages[statusKey];
-
   return (
     <div className="space-y-4">
-      {statusMsg ? (
-        <div className={`rounded-lg border px-3 py-2.5 text-sm ${statusKey.startsWith("error") ? "border-danger/20 bg-danger-soft text-danger" : "border-success/20 bg-success-soft text-success"}`}>{statusMsg}</div>
-      ) : null}
-
       {products.length === 0 ? (
-        <Card><CardBody className="text-sm text-muted">ابتدا از صفحه <Link href="/products" className="text-primary underline">محصولات</Link> یک محصول بسازید؛ سپس دستور پخت آن را اینجا تعریف کنید.</CardBody></Card>
+        <EmptyState icon={<BookOpen />}>
+          ابتدا از صفحه <Link href="/products" className="text-primary underline">محصولات</Link> یک محصول بسازید؛ سپس دستور پخت آن را اینجا تعریف کنید.
+        </EmptyState>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
           <Card>
@@ -105,22 +92,11 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                     <Metric label="سود هر واحد" value={selected.cost_cache === null ? "—" : formatToman(selected.price - selected.cost_cache)} />
                   </div>
 
-                  <form action={saveRecipeAction} className="flex flex-wrap items-end gap-3 rounded-lg border border-border bg-background p-3">
-                    <input type="hidden" name="productId" value={selected.id} />
-                    <label className="text-xs">
-                      <span className="mb-1 block font-medium text-foreground">مقدار خروجی دستور (مثلاً ۱ لیتر)</span>
-                      <input name="yieldQuantity" defaultValue={recipe?.yield_quantity ?? 1} dir="ltr" inputMode="decimal" className={`${inputCls} w-32`} />
-                    </label>
-                    <label className="min-w-[200px] flex-1 text-xs">
-                      <span className="mb-1 block font-medium text-foreground">یادداشت</span>
-                      <input name="notes" defaultValue={recipe?.notes ?? ""} className={inputCls} />
-                    </label>
-                    <SubmitButton pendingText="در حال ذخیره…" className={btnPrimary}>ذخیره دستور</SubmitButton>
-                  </form>
+                  <RecipeSaveForm productId={selected.id} yieldQuantity={yieldQty} notes={recipe?.notes ?? null} />
 
                   <div>
                     <h3 className="mb-2 text-xs font-semibold text-muted">مواد اولیه ({formatNumber(recipeItems.length)})</h3>
-                    {recipeItems.length === 0 ? <p className="text-sm text-muted">هنوز ماده‌ای به دستور پخت اضافه نشده است.</p> : (
+                    {recipeItems.length === 0 ? <EmptyState>هنوز ماده‌ای به دستور پخت اضافه نشده است.</EmptyState> : (
                       <SortableTable
                         tableClassName="w-full min-w-[520px] text-sm"
                         headerCellClass="px-2 py-2 text-start font-medium"
@@ -145,11 +121,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                               <td key="qty" className="px-2 py-2">{formatNumber(it.quantity)} {UNIT_LABELS[ing?.unit ?? "unit"]}</td>,
                               <td key="cost" className="px-2 py-2">{formatToman(it.quantity * (ing?.average_cost ?? 0))}</td>,
                               <td key="actions" className="px-2 py-2">
-                                <form action={removeRecipeItemAction}>
-                                  <input type="hidden" name="id" value={it.id} />
-                                  <input type="hidden" name="productId" value={selected.id} />
-                                  <SubmitButton pendingText="در حال حذف…" className={btnTiny}><Trash2 className="h-3.5 w-3.5" /> حذف</SubmitButton>
-                                </form>
+                                <RecipeRemoveItemForm id={it.id} productId={selected.id} />
                               </td>,
                             ],
                           };
@@ -164,20 +136,13 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                       <Link href="/ingredients" className="underline">مواد اولیه</Link> ماده اضافه کنید.
                     </p>
                   ) : (
-                    <form action={addRecipeItemAction} className="flex flex-wrap items-end gap-2 rounded-lg border border-border bg-background p-3">
-                      <input type="hidden" name="productId" value={selected.id} />
-                      <label className="min-w-[180px] flex-1 text-xs">
-                        <span className="mb-1 block font-medium text-foreground">افزودن ماده اولیه</span>
-                        <select name="ingredientId" required className={inputCls}>
-                          {ingredients.map((i) => <option key={i.id} value={i.id}>{i.name} ({UNIT_LABELS[i.unit] ?? i.unit})</option>)}
-                        </select>
-                      </label>
-                      <label className="text-xs">
-                        <span className="mb-1 block font-medium text-foreground">مقدار (به واحد پایه)</span>
-                        <input name="quantity" required dir="ltr" inputMode="decimal" className={`${inputCls} w-32`} />
-                      </label>
-                      <SubmitButton pendingText="در حال افزودن…" className={btnPrimary}><Plus className="h-4 w-4" /> افزودن</SubmitButton>
-                    </form>
+                    <div className="space-y-2">
+                      <h3 className="text-xs font-semibold text-muted">افزودن ماده اولیه</h3>
+                      <RecipeAddItemForm
+                        productId={selected.id}
+                        ingredients={ingredients.map((i) => ({ id: i.id, name: i.name, unit: i.unit }))}
+                      />
+                    </div>
                   )}
                   <p className="text-xs text-muted">جمع مواد برای کل دستور: {formatToman(combinedCost)} · مقدار خروجی: {formatNumber(yieldQty)} · بهای محاسبه‌شده هر واحد: {hasUnpricedIngredient ? "نامشخص (برای برخی مواد قیمت خرید ثبت نشده است)" : formatToman(computedCost)}</p>
                 </CardBody>

@@ -57,6 +57,7 @@ describe("مهاجرت ۲۰۲۶۱۲۲۶۰۹۰۰۰۰ — انصراف/اصلاح 
 describe("اکشن‌های اصلاح/حذف برگشت در صفحه خرید", () => {
   const actions = read("src/app/(app)/purchases/actions.ts");
   const page = read("src/app/(app)/purchases/page.tsx");
+  const rows = read("src/app/(app)/purchases/purchase-rows.tsx");
 
   it("هر دو اکشن فقط برای مدیر هستند و مقادیر را اعتبارسنجی می‌کنند", () => {
     expect(actions).toContain("updatePurchaseReturnAction");
@@ -65,7 +66,7 @@ describe("اکشن‌های اصلاح/حذف برگشت در صفحه خرید"
       const start = actions.indexOf(`export async function ${fnName}`);
       const end = actions.indexOf("export async function", start + 10);
       const body = actions.slice(start, end === -1 ? undefined : end);
-      expect(body, fnName).toContain('user.role !== "admin"');
+      expect(body, fnName).toContain("requireAdminAction()"); // گارد مشترک (جایگزین چک دستی نقش)
       expect(body, fnName).toContain("rpc(\"reverse_purchase_return\"");
     }
     // افزایش مقدار از مسیر موجود برگشت (return_purchase_item) استفاده می‌کند
@@ -77,16 +78,16 @@ describe("اکشن‌های اصلاح/حذف برگشت در صفحه خرید"
 
   it("صفحه خرید: لیست برگشت‌های ثبت‌شده با اصلاح و لغو + نمایش مبلغ خرید", () => {
     expect(page).toContain("برگشت‌های ثبت‌شده");
-    expect(page).toContain("updatePurchaseReturnAction");
-    expect(page).toContain("deletePurchaseReturnAction");
-    expect(page).toContain("مبلغ خرید قلم");
-    expect(page).toContain("مبلغ خرید:"); // در فرم برگشتِ قابل انجام
-    expect(page).toContain("لغو برگشت");
-    expect(page).toContain("ذخیره اصلاح برگشت");
-    expect(page).toContain('"return-updated"');
-    expect(page).toContain('"return-deleted"');
-    // پیام‌های وضعیت جدید
-    expect(page).toContain("مقدار برگشت اصلاح شد");
-    expect(page).toContain("برگشت لغو شد");
+    expect(rows).toContain("updatePurchaseReturnAction");
+    expect(rows).toContain("deletePurchaseReturnAction");
+    expect(rows).toContain("مبلغ خرید قلم");
+    expect(rows).toContain("مبلغ خرید:"); // در فرم برگشتِ قابل انجام
+    expect(rows).toContain("لغو برگشت");
+    expect(rows).toContain("ذخیره اصلاح برگشت");
+    // پیام‌های موفقیت حالا ActionState اکشن‌ها هستند (toast) نه بنر صفحه
+    expect(actions).toContain('"return-updated"');
+    expect(actions).toContain('"return-deleted"');
+    expect(actions).toContain("مقدار برگشت اصلاح شد");
+    expect(actions).toContain("برگشت لغو شد");
   });
 });

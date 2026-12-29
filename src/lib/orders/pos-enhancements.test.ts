@@ -286,8 +286,11 @@ describe("قرارداد پیاده‌سازی UI/سرور برای تغییرا
     expect(orderForm).not.toContain("createdBy");
     expect(orderActions).not.toMatch(/p_created_by\s*:\s*user/);
     expect(orderActions).toContain("p_created_by: null");
-    // تاریخچه سفارش‌های قبلی با created_by همچنان نمایش داده می‌شود ولی تغییر نمی‌کند
-    expect(ordersPage).toContain("created_by");
+    // بازخورد کاربر: نام ثبت‌کننده در هیچ بخشی نمایش داده نمی‌شود (نه در خلاصه ردیف، نه در صفحه)
+    const orderRow = read("src/app/(app)/orders/order-row.tsx");
+    expect(orderRow).not.toContain("createdByName");
+    expect(orderRow).not.toContain("ثبت:");
+    expect(ordersPage).not.toContain("created_by");
   });
 
   it("POS دارای پرفروش‌ها، تقسیم دنگی و تخفیف درصدی است و شناسه دیتابیس به کاربر نشان نمی‌دهد", () => {

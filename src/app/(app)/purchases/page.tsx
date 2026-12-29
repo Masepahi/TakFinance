@@ -1,11 +1,9 @@
 import { Suspense } from "react";
-import { Loader2, Truck } from "lucide-react";
+import { Truck } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { ConfirmActionForm } from "@/components/ui/confirm-submit";
-import { JalaliDateInput } from "@/components/ui/jalali-date-input";
 import { PageHeader } from "@/components/ui/page-header";
 import { SortableTable } from "@/components/ui/sortable-table";
-import { SubmitButton } from "@/components/ui/submit-button";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
 import { requireStaffOrAdminPage } from "@/lib/auth/guards";
 import { tehranTodayKey } from "@/lib/date/range";
 import { formatJalali } from "@/lib/date/jalali";
@@ -14,39 +12,23 @@ import { getAdminClient } from "@/lib/supabase/admin";
 import { getServerClient } from "@/lib/supabase/server";
 import type { BaseUnit } from "@/lib/purchases/convert";
 import { PurchaseForm } from "./purchase-form";
-import { deletePurchaseAction, returnPurchaseItemAction, updatePurchaseDetailsAction, updatePurchaseReturnAction, deletePurchaseReturnAction } from "./actions";
+import { PurchaseRowActions, ReturnableItemRow, ReturnedItemRow } from "./purchase-rows";
 
 export const metadata = { title: "خرید" };
-const UNIT: Record<string, string> = { g: "گرم", ml: "میلی‌لیتر", unit: "عدد" };
-const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
-const btnTiny = "rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground";
 
-const STATUS_MESSAGES: Record<string, string> = {
-  created: "خرید ثبت شد؛ موجودی و میانگین بهای مواد به‌روزرسانی شد.",
-  returned: "برگشت از خرید ثبت شد؛ موجودی و میانگین بها اصلاح گردید.",
-  updated: "مشخصات فاکتور خرید ویرایش شد.",
-  deleted: "خرید حذف شد؛ باقیمانده موجودی برگردانده و در Audit ثبت گردید.",
-  "return-updated": "مقدار برگشت اصلاح شد؛ موجودی و میانگین بهای مواد به‌روزرسانی شد.",
-  "return-deleted": "برگشت لغو شد؛ کالا به موجودی برگشت و مبلغ فاکتور اصلاح گردید.",
-};
-
-export default function PurchasesPage({ searchParams }: PageProps<"/purchases">) {
+export default function PurchasesPage() {
   return (
     <>
-      <PageHeader title="خرید" description="ثبت سریع فاکتور خرید، افزایش خودکار موجودی و به‌روزرسانی بهای مواد" />
-      <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال بارگذاری…</div>}>
-        <Content searchParams={searchParams} />
+      <PageHeader title="خرید" />
+      <Suspense fallback={<SuspenseLoader />}>
+        <Content />
       </Suspense>
     </>
   );
 }
 
-async function Content({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function Content() {
   const user = await requireStaffOrAdminPage();
-  const params = await searchParams;
-  const errorMsg = typeof params.error === "string" ? params.error : "";
-  const statusKey = typeof params.status === "string" ? params.status : "";
-  const okText = STATUS_MESSAGES[statusKey];
   const isAdmin = user.role === "admin";
   const db = isAdmin ? getAdminClient() : await getServerClient();
 
@@ -103,9 +85,6 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
 
   return (
     <div className="space-y-4">
-      {okText ? <div className="rounded-lg border border-success/20 bg-success-soft px-3 py-2.5 text-sm text-success">{okText}</div> : null}
-      {errorMsg ? <div className="rounded-lg border border-danger/20 bg-danger-soft px-3 py-2.5 text-sm text-danger">{errorMsg}</div> : null}
-
       <Card>
         <CardHeader title="ثبت فاکتور خرید" description="ثبت خرید موجودی را افزایش می‌دهد و میانگین بهای مواد و بهای تمام‌شده محصولات را به‌روز می‌کند." actions={<Truck className="h-4 w-4 text-muted" />} />
         <CardBody>
@@ -134,18 +113,17 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
               const remaining = Number(it.quantity) - Number(it.returned_quantity ?? 0);
               const p = purchaseById.get(it.purchase_id);
               return (
-                <details key={it.id} className="rounded-lg border border-border bg-background px-3 py-2 text-xs">
-                  <summary className="flex cursor-pointer flex-wrap justify-between gap-2">
-                    <span className="font-medium">{ingName.get(it.ingredient_id) ?? "ماده"} — {formatNumber(remaining)} {UNIT[it.unit] ?? it.unit} قابل برگشت</span>
-                    <span className="text-muted">مبلغ خرید: {formatToman(Number(it.quantity) * Number(it.unit_price))} ({formatToman(Number(it.unit_price))} هر {UNIT[it.unit] ?? it.unit}) · فاکتور {p?.invoice_no ?? "—"} · {p ? formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" }) : ""}</span>
-                  </summary>
-                  <form action={returnPurchaseItemAction} className="mt-2 flex flex-wrap items-end gap-2">
-                    <input type="hidden" name="itemId" value={it.id} />
-                    <label className="text-[11px]"><span className="mb-1 block">مقدار برگشتی ({UNIT[it.unit] ?? it.unit})</span><input name="quantity" dir="ltr" inputMode="decimal" defaultValue={remaining} className={inputCls} /></label>
-                    <label className="min-w-[160px] flex-1 text-[11px]"><span className="mb-1 block">دلیل برگشت</span><input name="reason" required placeholder="مثلاً مرجوعی به تأمین‌کننده" className={inputCls} /></label>
-                    <SubmitButton pendingText="در حال ثبت…" className="rounded-lg border border-danger/30 bg-surface px-3 py-2 text-[11px] text-danger">ثبت برگشت</SubmitButton>
-                  </form>
-                </details>
+                <ReturnableItemRow
+                  key={it.id}
+                  itemId={it.id}
+                  ingredientName={ingName.get(it.ingredient_id) ?? "ماده"}
+                  unit={it.unit}
+                  quantity={Number(it.quantity)}
+                  remaining={remaining}
+                  unitPrice={Number(it.unit_price)}
+                  invoiceNo={p?.invoice_no ?? null}
+                  invoiceDate={p ? formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" }) : ""}
+                />
               );
             })}
           </CardBody>
@@ -163,40 +141,16 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
               const returned = Number(it.returned_quantity ?? 0);
               const p = purchaseById.get(it.purchase_id);
               return (
-                <details key={`ret-${it.id}`} className="rounded-lg border border-border bg-background px-3 py-2 text-xs">
-                  <summary className="flex cursor-pointer flex-wrap justify-between gap-2">
-                    <span className="font-medium">
-                      {ingName.get(it.ingredient_id) ?? "ماده"} — {formatNumber(returned)} {UNIT[it.unit] ?? it.unit} برگشت شد
-                      <span className="ms-2 text-muted">مبلغ برگشت: {formatToman(returned * Number(it.unit_price))}</span>
-                    </span>
-                    <span className="text-muted">مبلغ خرید قلم: {formatToman(Number(it.quantity) * Number(it.unit_price))} · فاکتور {p?.invoice_no ?? "—"}</span>
-                  </summary>
-                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                    <form action={updatePurchaseReturnAction} className="space-y-2 rounded-lg border border-border bg-background p-2.5">
-                      <input type="hidden" name="itemId" value={it.id} />
-                      <label className="block"><span className="mb-1 block font-medium">مقدار برگشت (مجموع نهایی)</span>
-                        <input name="quantity" dir="ltr" inputMode="decimal" defaultValue={returned} required className={inputCls} />
-                      </label>
-                      <label className="block"><span className="mb-1 block font-medium">دلیل اصلاح</span>
-                        <input name="reason" required placeholder="مثلاً اشتباه در ثبت مقدار" className={inputCls} />
-                      </label>
-                      <SubmitButton pendingText="در حال ذخیره…" className={btnTiny}>ذخیره اصلاح برگشت</SubmitButton>
-                    </form>
-                    <div className="space-y-1.5 rounded-lg border border-border bg-background p-2.5">
-                      <p className="text-[11px] leading-5 text-muted">
-                        کم کردن مقدار = بازگشت بخشی از کالا به فاکتور و موجودی؛ بیشتر کردن = برگشت بیشتر. «لغو برگشت» کل برگشت این قلم را برمی‌گرداند.
-                      </p>
-                      <ConfirmActionForm
-                        action={deletePurchaseReturnAction}
-                        confirmMessage={`کل برگشت ${formatNumber(returned)} ${UNIT[it.unit] ?? it.unit} از «${ingName.get(it.ingredient_id) ?? "این قلم"}» لغو شود؟\n\nکالا به موجودی انبار برمی‌گردد، میانگین بهای ماده و مبلغ فاکتور خرید اصلاح و ماجرا در Audit ثبت می‌شود.`}
-                        fields={{ itemId: it.id, reason: "انصراف کامل برگشت توسط مدیر" }}
-                        buttonClassName="rounded-md border border-danger/40 bg-surface px-2.5 py-1.5 text-[11px] font-medium text-danger hover:bg-danger-soft"
-                      >
-                        لغو برگشت
-                      </ConfirmActionForm>
-                    </div>
-                  </div>
-                </details>
+                <ReturnedItemRow
+                  key={`ret-${it.id}`}
+                  itemId={it.id}
+                  ingredientName={ingName.get(it.ingredient_id) ?? "ماده"}
+                  unit={it.unit}
+                  returned={returned}
+                  returnedTotal={returned * Number(it.unit_price)}
+                  itemTotal={Number(it.quantity) * Number(it.unit_price)}
+                  invoiceNo={p?.invoice_no ?? null}
+                />
               );
             })}
           </CardBody>
@@ -247,43 +201,19 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
                 ...(isAdmin
                   ? [
                       <td key="actions" className="px-3 py-2.5">
-                        <div className="flex flex-col items-start gap-1.5">
-                          <details>
-                            <summary className="cursor-pointer text-[11px] text-primary">ویرایش مشخصات</summary>
-                            <form action={updatePurchaseDetailsAction} className="mt-2 w-72 space-y-2 rounded-lg border border-border bg-background p-3 text-[11px]">
-                              <input type="hidden" name="purchaseId" value={p.id} />
-                              <div className="block"><span className="mb-1 block font-medium">تاریخ خرید</span>
-                                <JalaliDateInput name="purchaseDate" defaultValue={p.purchase_date} label="" />
-                              </div>
-                              <label className="block"><span className="mb-1 block font-medium">شماره فاکتور</span>
-                                <input name="invoiceNo" defaultValue={p.invoice_no ?? ""} maxLength={60} className={inputCls} />
-                              </label>
-                              <label className="block"><span className="mb-1 block font-medium">یادداشت</span>
-                                <input name="note" defaultValue={p.note ?? ""} maxLength={300} className={inputCls} />
-                              </label>
-                              <div className="grid grid-cols-2 gap-2">
-                                <label className="block"><span className="mb-1 block font-medium">مبلغ پرداختی</span>
-                                  <input name="paidAmount" defaultValue={p.paid_amount} dir="ltr" inputMode="decimal" className={inputCls} />
-                                </label>
-                                <label className="block"><span className="mb-1 block font-medium">روش پرداخت</span>
-                                  <select name="paymentMethodId" defaultValue={p.payment_method_id ?? ""} className={inputCls}>
-                                    <option value="">بدون پرداخت</option>
-                                    {methods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-                                  </select>
-                                </label>
-                              </div>
-                              <SubmitButton pendingText="در حال ذخیره…" className={btnTiny}>ذخیره مشخصات</SubmitButton>
-                            </form>
-                          </details>
-                          <ConfirmActionForm
-                            action={deletePurchaseAction}
-                            confirmMessage={`خرید «${p.invoice_no ?? formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" })}» به مبلغ ${formatToman(p.grand_total)} حذف شود؟\n\nباقیمانده اقلام از موجودی انبار کسر و میانگین بهای مواد اصلاح می‌شود. این عملیات با تأیید نهایی انجام و در Audit ثبت می‌شود.`}
-                            fields={{ purchaseId: p.id, reason: "حذف از تاریخچه توسط مدیر" }}
-                            buttonClassName="rounded-md border border-danger/40 bg-surface px-2 py-1 text-[11px] text-danger hover:bg-danger-soft"
-                          >
-                            حذف
-                          </ConfirmActionForm>
-                        </div>
+                        <PurchaseRowActions
+                          purchase={{
+                            id: p.id,
+                            purchaseDate: p.purchase_date,
+                            invoiceNo: p.invoice_no,
+                            note: p.note,
+                            paidAmount: p.paid_amount,
+                            paymentMethodId: p.payment_method_id,
+                          }}
+                          methods={methods.map((m) => ({ id: m.id, name: m.name }))}
+                          invoiceLabel={formatJalali(`${p.purchase_date}T12:00:00Z`, { style: "short" })}
+                          amountLabel={formatToman(p.grand_total)}
+                        />
                       </td>,
                     ]
                   : []),

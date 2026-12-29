@@ -1,53 +1,48 @@
 "use client";
 
 import { useActionState } from "react";
-import { Loader2, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
+import { initialActionState } from "@/lib/action-state";
 import { ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/auth/roles";
-import type { UserActionState } from "@/lib/auth/types";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FormError } from "@/components/ui/form-error";
+import { Input } from "@/components/ui/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { createUserAction } from "./actions";
-
-const initialState: UserActionState = {};
 
 /**
  * فرم ساخت کاربر جدید (فقط مدیر).
- * در صورت موفقیت، اکشن به صفحه کاربران با پیام موفقیت هدایت می‌کند؛
- * خطاها همان‌جا زیر فرم نمایش داده می‌شوند.
+ * در صورت موفقیت، اکشن به فهرست کاربران هدایت می‌کند (ناوبری واقعی)؛
+ * خطاها با toast و FormError نشان داده می‌شوند.
  */
 export function CreateUserForm({ disabled }: { disabled: boolean }) {
-  const [state, formAction, pending] = useActionState(
+  const [state, formAction] = useActionState(
     createUserAction,
-    initialState,
+    initialActionState,
   );
 
   return (
     <form action={formAction} noValidate className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label
-            htmlFor="new-user-fullname"
-            className="mb-1.5 block text-sm font-medium text-foreground"
-          >
-            نام و نام خانوادگی
-          </label>
-          <input
+        <Field>
+          <FieldLabel htmlFor="new-user-fullname">نام و نام خانوادگی</FieldLabel>
+          <Input
             id="new-user-fullname"
             name="fullName"
             type="text"
             autoComplete="off"
             required
             disabled={disabled}
-            className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none disabled:bg-background"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label
-            htmlFor="new-user-email"
-            className="mb-1.5 block text-sm font-medium text-foreground"
-          >
-            ایمیل (نام کاربری)
-          </label>
-          <input
+        <Field>
+          <FieldLabel htmlFor="new-user-email">ایمیل (نام کاربری)</FieldLabel>
+          <Input
             id="new-user-email"
             name="email"
             type="email"
@@ -57,18 +52,12 @@ export function CreateUserForm({ disabled }: { disabled: boolean }) {
             required
             disabled={disabled}
             placeholder="name@example.com"
-            className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted/60 focus:border-primary focus:outline-none disabled:bg-background"
           />
-        </div>
+        </Field>
 
-        <div>
-          <label
-            htmlFor="new-user-password"
-            className="mb-1.5 block text-sm font-medium text-foreground"
-          >
-            رمز عبور اولیه
-          </label>
-          <input
+        <Field>
+          <FieldLabel htmlFor="new-user-password">رمز عبور اولیه</FieldLabel>
+          <Input
             id="new-user-password"
             name="password"
             type="text"
@@ -78,34 +67,28 @@ export function CreateUserForm({ disabled }: { disabled: boolean }) {
             minLength={8}
             disabled={disabled}
             placeholder="حداقل ۸ کاراکتر"
-            className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted/60 focus:border-primary focus:outline-none disabled:bg-background"
           />
-          <p className="mt-1 text-[11px] text-muted">
+          <FieldDescription>
             این رمز را به کاربر بدهید تا بعداً آن را تغییر دهد.
-          </p>
-        </div>
+          </FieldDescription>
+        </Field>
 
-        <div>
-          <label
-            htmlFor="new-user-role"
-            className="mb-1.5 block text-sm font-medium text-foreground"
-          >
-            نقش
-          </label>
-          <select
+        <Field>
+          <FieldLabel htmlFor="new-user-role">نقش</FieldLabel>
+          <NativeSelect
             id="new-user-role"
             name="role"
             defaultValue="staff"
             disabled={disabled}
-            className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none disabled:bg-background"
+            className="w-full"
           >
             {ROLES.map((role) => (
-              <option key={role} value={role}>
+              <NativeSelectOption key={role} value={role}>
                 {ROLE_LABELS[role]}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-        </div>
+          </NativeSelect>
+        </Field>
       </div>
 
       <details className="rounded-lg border border-border bg-background px-3 py-2 text-xs text-muted">
@@ -122,27 +105,17 @@ export function CreateUserForm({ disabled }: { disabled: boolean }) {
         </ul>
       </details>
 
-      {state.error ? (
-        <p
-          role="alert"
-          className="rounded-lg border border-danger/20 bg-danger-soft px-3 py-2 text-xs leading-5 text-danger"
-        >
-          {state.error}
-        </p>
-      ) : null}
+      <FormError message={state.error} />
 
-      <button
-        type="submit"
-        disabled={disabled || pending}
-        className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+      <SubmitButton
+        variant="default"
+        size="lg"
+        disabled={disabled}
+        pendingText="در حال ساخت…"
       >
-        {pending ? (
-          <Loader2 aria-hidden className="h-4 w-4 animate-spin" />
-        ) : (
-          <UserPlus aria-hidden className="h-4 w-4" />
-        )}
-        {pending ? "در حال ساخت…" : "ساخت کاربر"}
-      </button>
+        <UserPlus aria-hidden className="h-4 w-4" />
+        ساخت کاربر
+      </SubmitButton>
     </form>
   );
 }

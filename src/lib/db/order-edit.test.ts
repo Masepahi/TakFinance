@@ -109,6 +109,7 @@ describe("مهاجرت ۲۰۲۶۱۲۲۸۱۵۰۰۰۰ — تاریخ و ویرای
 describe("کدهای سمت کلاینت/سرور — تاریخ و ویرایش سفارش", () => {
   const actions = read("src/app/(app)/orders/actions.ts");
   const orderForm = read("src/app/(app)/orders/order-form.tsx");
+  const orderRow = read("src/app/(app)/orders/order-row.tsx");
   const ordersPage = read("src/app/(app)/orders/page.tsx");
 
   it("اکشن‌های ویرایش/حذف فقط برای مدیر هستند و تاریخ ISO اعتبارسنجی می‌شود", () => {
@@ -116,7 +117,7 @@ describe("کدهای سمت کلاینت/سرور — تاریخ و ویرایش
       const start = actions.indexOf(`export async function ${fnName}`);
       const end = actions.indexOf("export async function", start + 10);
       const body = actions.slice(start, end === -1 ? undefined : end);
-      expect(body, fnName).toContain('user.role !== "admin"');
+      expect(body, fnName).toContain("requireAdminAction()"); // گارد مشترک (جایگزین چک دستی نقش)
       expect(body, fnName).toContain("revalidateOrderPaths()");
     }
     expect(actions).toContain('fail("تاریخ سفارش معتبر نیست');
@@ -135,21 +136,24 @@ describe("کدهای سمت کلاینت/سرور — تاریخ و ویرایش
     expect(orderForm).toContain("placedDate: placedDateKey");
     expect(orderForm).toContain("useState(today)");
     expect(orderForm).toContain("setPlacedDateKey(today)"); // ریست بعد از ثبت موفق
-    expect(orderForm).toContain('label="تاریخ سفارش"');
+    // لیبل نمایشی ندارد (خود فیلد تاریخ را نشان می‌دهد)؛ نام دسترس‌پذیری دارد
+    expect(orderForm).toContain('ariaLabel="تاریخ سفارش"');
   });
 
-  it("صفحه سفارش‌ها: تاریخ امروز را به فرم می‌دهد و امکانات ویرایش/حذف دارد", () => {
+  it("صفحه سفارش‌ها: تاریخ امروز را به فرم می‌دهد و ردیف‌ها امکانات ویرایش/حذف دارند", () => {
     expect(ordersPage).toContain("today={tehranTodayKey()}");
-    expect(ordersPage).toContain("tehranTodayKey(new Date(o.placed_at))"); // تاریخ ویرایش = روز تهران
-    expect(ordersPage).toContain("updateOrderDateAction");
-    expect(ordersPage).toContain("ذخیره تاریخ");
-    expect(ordersPage).toContain("removeOrderItemAction");
-    expect(ordersPage).toContain("حذف قلم");
-    expect(ordersPage).toContain("deleteOrderAction");
-    expect(ordersPage).toContain("حذف سفارش");
-    expect(ordersPage).toContain("deleted:"); // پیام وضعیت حذف
+    // ردیف سفارش (کامپوننت کلاینت): تاریخ ویرایش = روز تهران + فرم‌های ویرایش/حذف
+    expect(orderRow).toContain("tehranTodayKey(new Date(placedAt))"); // تاریخ ویرایش = روز تهران
+    expect(orderRow).toContain("updateOrderDateAction");
+    expect(orderRow).toContain("ذخیره تاریخ");
+    expect(orderRow).toContain("removeOrderItemAction");
+    expect(orderRow).toContain("حذف قلم");
+    expect(orderRow).toContain("deleteOrderAction");
+    expect(orderRow).toContain("حذف سفارش");
     // ویرایش تاریخ برای سفارش لغو‌شده نیست
-    expect(ordersPage).toContain('o.status !== "cancelled"');
+    expect(orderRow).toContain('order.status !== "cancelled"');
+    // پیام موفقیت حذف ActionState اکشن است (toast) نه بنر صفحه
+    expect(actions).toContain("deleted:");
   });
 
   it("محافظ تاریخ آینده در سه لایه: کلاینت، سرور و پایگاه داده", () => {

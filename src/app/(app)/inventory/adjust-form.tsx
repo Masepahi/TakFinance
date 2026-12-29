@@ -1,15 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
 import { ArrowDownUp, Check } from "lucide-react";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search";
+import { FormError } from "@/components/ui/form-error";
+import { Input } from "@/components/ui/input";
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { initialActionState, type ActionState } from "@/lib/action-state";
+import { useActionToast } from "@/lib/client/action-toast";
 import { formatNumber } from "@/lib/format/numbers";
 import { parseNumberInput } from "@/lib/format/parse";
 import { adjustInventoryAction } from "./actions";
-
-const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
 
 export interface AdjustIngredient {
   id: string;
@@ -24,6 +28,7 @@ const UNIT_LABELS: Record<string, string> = { g: "گرم", ml: "میلی‌لی�
  * فرم اصلاح موجودی — فقط بر اساس مقدار واقعی به واحد پایه هر ماده.
  * (باز/بسته بسته‌بندی هیچ نقشی در مدیریت موجودی ندارد.)
  * پیش از ثبت، مقدار نهایی به کاربر نمایش داده می‌شود و منفی شدن مسدود است.
+ * پاسخ اکشن با toast گزارش می‌شود؛ پس از ثبت موفق مقدار و دلیل پاک می‌شوند.
  */
 export function AdjustForm({
   ingredients,
@@ -42,6 +47,20 @@ export function AdjustForm({
   const [searchText, setSearchText] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
 
+  // پس از ثبت موفق، مقدار و دلیل برای اصلاح بعدی پاک می‌شوند (در مسیر خود اکشن)
+  const [state, formAction] = useActionState(
+    async (prev: ActionState, formData: FormData) => {
+      const result = await adjustInventoryAction(prev, formData);
+      if (result.success) {
+        setAmount("");
+        setReason("");
+      }
+      return result;
+    },
+    initialActionState,
+  );
+  useActionToast(state);
+
   const selected = useMemo(
     () => ingredients.find((i) => i.id === ingredientId),
     [ingredients, ingredientId],
@@ -59,7 +78,7 @@ export function AdjustForm({
   const valid = Boolean(selected) && parsedAmount > 0 && !negative && reason.trim().length >= 2;
 
   return (
-    <form action={adjustInventoryAction} className="space-y-2.5">
+    <form action={formAction} className="space-y-3">
       {/* انتخاب ماده با جست‌وجوی زنده — جایگزین لیبل کشویی بلند */}
       <div className="space-y-1.5">
         <DebouncedSearchInput
@@ -115,23 +134,25 @@ export function AdjustForm({
       </div>
 
       <div className="grid grid-cols-2 gap-2">
-        <label className="block text-xs">
-          <span className="mb-1 block font-medium">نوع اصلاح</span>
-          <select
+        <div className="text-xs">
+          <Label htmlFor="adjust-direction" className="mb-1 block">نوع اصلاح</Label>
+          <NativeSelect
+            id="adjust-direction"
             name="direction"
+            className="w-full"
             value={direction}
             onChange={(event) => setDirection(event.target.value as "increase" | "decrease")}
-            className={inputCls}
           >
             <option value="increase">افزایش</option>
             <option value="decrease">کاهش</option>
-          </select>
-        </label>
-        <label className="block text-xs">
-          <span className="mb-1 block font-medium">
+          </NativeSelect>
+        </div>
+        <div className="text-xs">
+          <Label htmlFor="adjust-amount" className="mb-1 block">
             مقدار اصلاح {selected ? `(${UNIT_LABELS[selected.unit] ?? selected.unit})` : ""}
-          </span>
-          <input
+          </Label>
+          <Input
+            id="adjust-amount"
             name="amount"
             dir="ltr"
             inputMode="decimal"
@@ -139,9 +160,8 @@ export function AdjustForm({
             value={amount}
             onChange={(event) => setAmount(event.target.value)}
             placeholder={direction === "increase" ? "مثلاً 500" : "مثلاً 200"}
-            className={inputCls}
           />
-        </label>
+        </div>
       </div>
 
       <div
@@ -163,25 +183,23 @@ export function AdjustForm({
 
       <JalaliDateInput name="adjustedDate" defaultValue={today} label="تاریخ اصلاح" />
 
-      <label className="block text-xs">
-        <span className="mb-1 block font-medium">دلیل اصلاح</span>
-        <input
+      <div className="text-xs">
+        <Label htmlFor="adjust-reason" className="mb-1 block">دلیل اصلاح</Label>
+        <Input
+          id="adjust-reason"
           name="reason"
           required
           maxLength={200}
           value={reason}
           onChange={(event) => setReason(event.target.value)}
           placeholder="مثلاً شمارش فیزیکی پایان روز"
-          className={inputCls}
         />
-      </label>
+      </div>
 
-      <SubmitButton
-        pendingText="در حال ثبت…"
-        disabled={!valid}
-        className="w-full rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-50"
-      >
-        <ArrowDownUp className="h-4 w-4" /> ثبت اصلاح موجودی
+      <FormError message={state.error} />
+
+      <SubmitButton pendingText="در حال ثبت…" disabled={!valid} className="w-full">
+        <ArrowDownUp className="size-4" /> ثبت اصلاح موجودی
       </SubmitButton>
     </form>
   );

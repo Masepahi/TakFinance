@@ -3,12 +3,19 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { CircleCheck, KeyRound, Loader2, TriangleAlert } from "lucide-react";
+import { CircleCheck, KeyRound, TriangleAlert } from "lucide-react";
 import {
   translatePasswordUpdateError,
   validateNewPassword,
 } from "@/lib/auth/password";
 import { getBrowserClient } from "@/lib/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { FormError } from "@/components/ui/form-error";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
 
 type Phase = "checking" | "ready" | "invalid" | "success";
 
@@ -127,48 +134,50 @@ export function ResetPasswordForm() {
   }
 
   if (phase === "checking") {
-    return (
-      <div className="flex items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-8 text-sm text-muted shadow-card">
-        <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> در حال بررسی لینک بازیابی…
-      </div>
-    );
+    return <SuspenseLoader text="در حال بررسی لینک بازیابی…" />;
   }
 
   if (phase === "invalid") {
     return (
-      <div className="rounded-xl border border-border bg-surface p-5 text-center shadow-card">
+      <Card className="p-5 text-center">
         <span aria-hidden className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-danger-soft text-danger">
           <TriangleAlert className="h-5 w-5" />
         </span>
         <p className="mt-3 text-sm font-semibold text-foreground">لینک بازیابی معتبر نیست</p>
         <p role="alert" className="mt-1 text-xs leading-6 text-muted">{linkError}</p>
         <div className="mt-4 flex flex-col gap-2">
-          <Link href="/forgot-password" className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover">درخواست لینک جدید</Link>
-          <Link href="/login" className="inline-flex items-center justify-center rounded-lg border border-border px-4 py-2 text-xs font-medium text-foreground hover:border-border-strong">بازگشت به ورود</Link>
+          <Button asChild size="sm">
+            <Link href="/forgot-password">درخواست لینک جدید</Link>
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/login">بازگشت به ورود</Link>
+          </Button>
         </div>
-      </div>
+      </Card>
     );
   }
 
   if (phase === "success") {
     return (
-      <div className="rounded-xl border border-border bg-surface p-5 text-center shadow-card">
+      <Card className="p-5 text-center">
         <span aria-hidden className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-success-soft text-success">
           <CircleCheck className="h-5 w-5" />
         </span>
         <p role="status" className="mt-3 text-sm font-semibold text-foreground">رمز عبور با موفقیت تغییر کرد</p>
         <p className="mt-1 text-xs leading-6 text-muted">اکنون می‌توانید با رمز جدید وارد حساب خود شوید.</p>
-        <Link href="/login" className="mt-4 inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-fg hover:bg-primary-hover">ورود با رمز جدید</Link>
-      </div>
+        <Button asChild size="lg" className="mt-4">
+          <Link href="/login">ورود با رمز جدید</Link>
+        </Button>
+      </Card>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="rounded-xl border border-border bg-surface p-5 shadow-card">
-      <div className="space-y-4">
-        <div>
-          <label htmlFor="reset-password" className="mb-1.5 block text-sm font-medium text-foreground">رمز عبور جدید</label>
-          <input
+    <Card className="p-5">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
+        <Field>
+          <FieldLabel htmlFor="reset-password">رمز عبور جدید</FieldLabel>
+          <Input
             id="reset-password"
             name="password"
             type="password"
@@ -177,12 +186,11 @@ export function ResetPasswordForm() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
           />
-        </div>
-        <div>
-          <label htmlFor="reset-confirm" className="mb-1.5 block text-sm font-medium text-foreground">تکرار رمز عبور جدید</label>
-          <input
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="reset-confirm">تکرار رمز عبور جدید</FieldLabel>
+          <Input
             id="reset-confirm"
             name="confirmPassword"
             type="password"
@@ -191,20 +199,33 @@ export function ResetPasswordForm() {
             required
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
-            className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
           />
-          <p className="mt-1 text-[11px] text-muted">حداقل ۸ کاراکتر، شامل حروف و عدد.</p>
-        </div>
+          <FieldDescription>حداقل ۸ کاراکتر، شامل حروف و عدد.</FieldDescription>
+        </Field>
 
-        {formError ? (
-          <p role="alert" className="rounded-lg border border-danger/20 bg-danger-soft px-3 py-2 text-xs leading-5 text-danger">{formError}</p>
-        ) : null}
+        <FormError message={formError} />
 
-        <button type="submit" disabled={pending} className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60">
-          {pending ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <KeyRound aria-hidden className="h-4 w-4" />}
-          {pending ? "در حال تغییر رمز…" : "تغییر رمز عبور"}
-        </button>
-      </div>
-    </form>
+        <Button
+          type="submit"
+          variant="default"
+          size="lg"
+          className="w-full"
+          disabled={pending}
+          aria-busy={pending}
+        >
+          {pending ? (
+            <>
+              <Spinner aria-hidden className="size-4" />
+              در حال تغییر رمز…
+            </>
+          ) : (
+            <>
+              <KeyRound aria-hidden className="h-4 w-4" />
+              تغییر رمز عبور
+            </>
+          )}
+        </Button>
+      </form>
+    </Card>
   );
 }

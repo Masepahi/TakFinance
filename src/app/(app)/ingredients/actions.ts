@@ -1,18 +1,12 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth/session";
+import { actionError, actionSuccess, type ActionState } from "@/lib/action-state";
+import { requireAdminAction } from "@/lib/auth/action-guards";
+import { friendlyError } from "@/lib/errors";
 import { formText, isUuid, parseNumberInput } from "@/lib/format/parse";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getServerClient } from "@/lib/supabase/server";
-
-async function requireAdmin() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
-  return user;
-}
 
 function refresh() {
   revalidatePath("/ingredients");
@@ -25,14 +19,17 @@ function refresh() {
  * ساخت ماده اولیه جدید — از طریق RPC مشترک (همان مسیری که فرم خرید
  * استفاده می‌کند) تا جلوگیری از قلم تکراری در یک جا قفل باشد.
  */
-export async function createIngredientAction(formData: FormData): Promise<void> {
-  await requireAdmin();
+export async function createIngredientAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdminAction();
   const name = formText(formData, "name", 80);
   const unit = formText(formData, "unit", 10);
   const category = formText(formData, "category", 40);
   const threshold = parseNumberInput(formData.get("threshold"));
   if (name.length < 2 || !["g", "ml", "unit"].includes(unit)) {
-    redirect("/ingredients?status=error-invalid");
+    return actionError("ورودی نامعتبر است؛ نام، دسته و حد هشدار را بررسی کنید.");
   }
   const supabase = await getServerClient();
   const { error } = await supabase.rpc("quick_create_ingredient", {
@@ -42,23 +39,28 @@ export async function createIngredientAction(formData: FormData): Promise<void> 
     p_low_stock_threshold: Number.isFinite(threshold) && threshold >= 0 ? threshold : 0,
   });
   if (error) {
-    redirect(
-      `/ingredients?status=${/تکراری/i.test(error.message) ? "error-duplicate" : "error-save"}`,
+    return actionError(
+      /تکراری/i.test(error.message)
+        ? "ماده اولیه‌ای با همین نام قبلاً ثبت شده است."
+        : friendlyError(error.message, "ذخیره تغییرات ناموفق بود."),
     );
   }
   refresh();
-  redirect("/ingredients?status=created");
+  return actionSuccess("ماده اولیه جدید ثبت شد.");
 }
 
 /** ویرایش مشخصات ماده اولیه (نام، دسته، حد هشدار، فعال/غیرفعال) */
-export async function updateIngredientAction(formData: FormData): Promise<void> {
-  await requireAdmin();
+export async function updateIngredientAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdminAction();
   const id = formText(formData, "id", 40);
   const name = formText(formData, "name", 80);
   const category = formText(formData, "category", 40);
   const threshold = parseNumberInput(formData.get("threshold"));
   if (!isUuid(id) || name.length < 2 || !Number.isFinite(threshold) || threshold < 0) {
-    redirect("/ingredients?status=error-invalid");
+    return actionError("ورودی نامعتبر است؛ نام، دسته و حد هشدار را بررسی کنید.");
   }
   const db = getAdminClient();
   // جلوگیری از نام تکراری: مقایسه با همه نام‌ها (تعداد مواد محدود است)
@@ -66,7 +68,7 @@ export async function updateIngredientAction(formData: FormData): Promise<void> 
   const duplicate = (all ?? []).some(
     (row) => row.id !== id && String(row.name).trim().toLowerCase() === name.toLowerCase(),
   );
-  if (duplicate) redirect("/ingredients?status=error-duplicate");
+  if (duplicate) return actionError("ماده اولیه‌ای با همین نام قبلاً ثبت شده است.");
 
   const { error } = await db
     .from("ingredients")
@@ -77,19 +79,22 @@ export async function updateIngredientAction(formData: FormData): Promise<void> 
       is_active: formData.get("isActive") === "on",
     })
     .eq("id", id);
-  if (error) redirect("/ingredients?status=error-save");
+  if (error) return actionError(friendlyError(error.message, "ذخیره تغییرات ناموفق بود."));
   refresh();
-  redirect("/ingredients?status=updated");
+  return actionSuccess("مشخصات ماده اولیه به‌روزرسانی شد.");
 }
 
 /** افزودن اندازه بسته‌بندی برای یک ماده (برای خرید با واحد «بسته») */
-export async function addPackSizeAction(formData: FormData): Promise<void> {
-  await requireAdmin();
+export async function addPackSizeAction(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdminAction();
   const ingredientId = formText(formData, "ingredientId", 40);
   const label = formText(formData, "label", 40);
   const baseQty = parseNumberInput(formData.get("baseQuantity"));
   if (!isUuid(ingredientId) || label.length < 1 || !Number.isFinite(baseQty) || baseQty <= 0) {
-    redirect("/ingredients?status=error-invalid");
+    return actionError("ورودی نامعتبر است؛ نام و مقدار پایه بسته را بررسی کنید.");
   }
   const db = getAdminClient();
   const { error } = await db.from("ingredient_pack_sizes").insert({
@@ -97,7 +102,13 @@ export async function addPackSizeAction(formData: FormData): Promise<void> {
     label,
     base_quantity: baseQty,
   });
-  if (error) redirect(`/ingredients?status=${error.code === "23505" ? "error-duplicate" : "error-save"}`);
+  if (error) {
+    return actionError(
+      error.code === "23505"
+        ? "اندازه بسته‌بندی با همین نام قبلاً ثبت شده است."
+        : friendlyError(error.message, "ذخیره تغییرات ناموفق بود."),
+    );
+  }
   refresh();
-  redirect("/ingredients?status=pack-added");
+  return actionSuccess("اندازه بسته‌بندی اضافه شد.");
 }

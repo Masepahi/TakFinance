@@ -1,17 +1,10 @@
 import { redirect } from "next/navigation";
-import {
-  CircleAlert,
-  CircleCheck,
-  Info,
-  TriangleAlert,
-  UserCog,
-  UserCheck,
-  UserX,
-} from "lucide-react";
+import { Info, TriangleAlert, UserCheck, UserCog, UserX } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { AccessDenied } from "@/components/ui/access-denied";
 import { UnconfiguredNotice } from "@/components/ui/unconfigured-notice";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { SortableTable } from "@/components/ui/sortable-table";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { isRole, canManageUsers, ROLES, ROLE_LABELS, type Role } from "@/lib/auth/roles";
@@ -22,6 +15,7 @@ import { isAdminClientConfigured, getAdminClient } from "@/lib/supabase/admin";
 import { getServerClient } from "@/lib/supabase/server";
 import { CreateUserForm } from "./create-user-form";
 import { toggleUserActiveAction, updateUserRoleAction } from "./actions";
+import { ActionToastForm } from "@/components/ui/action-toast-form";
 
 interface ProfileRow {
   id: string;
@@ -32,40 +26,7 @@ interface ProfileRow {
   created_at: string;
 }
 
-const STATUS_MESSAGES: Record<
-  string,
-  { tone: "success" | "danger"; text: string }
-> = {
-  "user-created": { tone: "success", text: "کاربر جدید با موفقیت ساخته شد." },
-  "role-updated": { tone: "success", text: "نقش کاربر به‌روزرسانی شد." },
-  activated: { tone: "success", text: "حساب کاربر فعال شد." },
-  deactivated: { tone: "success", text: "حساب کاربر غیرفعال شد." },
-  "error-denied": { tone: "danger", text: "شما اجازه انجام این عملیات را ندارید." },
-  "error-invalid": { tone: "danger", text: "ورودی نامعتبر است." },
-  "error-not-found": { tone: "danger", text: "کاربر موردنظر پیدا نشد." },
-  "error-self-role": {
-    tone: "danger",
-    text: "نمی‌توانید نقش حساب خودتان را تغییر دهید.",
-  },
-  "error-self-active": {
-    tone: "danger",
-    text: "نمی‌توانید حساب خودتان را غیرفعال کنید.",
-  },
-  "error-last-admin": {
-    tone: "danger",
-    text: "حداقل یک مدیر فعال باید در سیستم باقی بماند.",
-  },
-  "error-save": {
-    tone: "danger",
-    text: "ذخیره تغییرات ناموفق بود. دوباره تلاش کنید.",
-  },
-};
-
-export async function UsersContent({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export async function UsersContent() {
   if (!isSupabaseConfigured) {
     return (
       <UnconfiguredNotice
@@ -84,10 +45,6 @@ export async function UsersContent({
       <AccessDenied description="فقط مدیر سیستم می‌تواند کاربران و نقش‌ها را مدیریت کند." />
     );
   }
-
-  const params = await searchParams;
-  const statusKey = typeof params.status === "string" ? params.status : "";
-  const statusMessage = STATUS_MESSAGES[statusKey];
 
   const supabase = await getServerClient();
   const { data: profilesData, error: profilesError } = await supabase
@@ -141,24 +98,6 @@ export async function UsersContent({
 
   return (
     <div className="space-y-4">
-      {statusMessage ? (
-        <div
-          role="status"
-          className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm ${
-            statusMessage.tone === "success"
-              ? "border-success/20 bg-success-soft text-success"
-              : "border-danger/20 bg-danger-soft text-danger"
-          }`}
-        >
-          {statusMessage.tone === "success" ? (
-            <CircleCheck aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-          ) : (
-            <CircleAlert aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-          )}
-          <span>{statusMessage.text}</span>
-        </div>
-      ) : null}
-
       <Card>
         <CardHeader
           title="ساخت کاربر جدید"
@@ -184,7 +123,7 @@ export async function UsersContent({
       <Card>
         <CardHeader
           title={`فهرست کاربران (${profiles.length})`}
-          description="نقش‌ها و فعال بودن حساب‌ها را از اینجا مدیریت کنید. حذف کامل کاربر انجام نمی‌شود تا تاریخچه گزارش‌ها سالم بماند."
+          description="حذف کامل کاربر انجام نمی‌شود تا تاریخچه گزارش‌ها سالم بماند."
         />
         <SortableTable
           tableClassName="w-full min-w-[720px] border-collapse text-sm"
@@ -240,26 +179,26 @@ export async function UsersContent({
                   </div>
                 </td>,
                 <td key="role" className="px-4 py-3">
-                  <form
-                    action={updateUserRoleAction}
-                    className="flex items-center gap-1.5"
-                  >
+                  <ActionToastForm action={updateUserRoleAction} className="flex items-center gap-1.5">
                     <input type="hidden" name="userId" value={profile.id} />
-                    <select
+                    <NativeSelect
                       name="role"
+                      size="sm"
+                      className="w-36"
                       defaultValue={role}
                       disabled={isSelf}
                       aria-label={`نقش ${profile.full_name || "کاربر"}`}
-                      className="rounded-md border border-border-strong bg-surface px-2 py-1.5 text-xs text-foreground focus:border-primary focus:outline-none disabled:bg-background disabled:text-muted"
                     >
                       {ROLES.map((r) => (
-                        <option key={r} value={r}>
+                        <NativeSelectOption key={r} value={r}>
                           {ROLE_LABELS[r]}
-                        </option>
+                        </NativeSelectOption>
                       ))}
-                    </select>
+                    </NativeSelect>
                     <SubmitButton
                       type="submit"
+                      variant="outline"
+                      size="xs"
                       disabled={isSelf}
                       pendingText="در حال ذخیره…"
                       title={
@@ -267,12 +206,11 @@ export async function UsersContent({
                           ? "نقش حساب خودتان را نمی‌توانید تغییر دهید"
                           : "ذخیره نقش"
                       }
-                      className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1.5 text-xs text-muted hover:border-border-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <UserCog aria-hidden className="h-3.5 w-3.5" />
                       ثبت
                     </SubmitButton>
-                  </form>
+                  </ActionToastForm>
                 </td>,
                 <td key="status" className="px-4 py-3">
                   {isActive ? (
@@ -285,10 +223,12 @@ export async function UsersContent({
                   {formatJalali(profile.created_at, { style: "short" })}
                 </td>,
                 <td key="active" className="px-4 py-3">
-                  <form action={toggleUserActiveAction}>
+                  <ActionToastForm action={toggleUserActiveAction}>
                     <input type="hidden" name="userId" value={profile.id} />
                     <SubmitButton
                       type="submit"
+                      variant="outline"
+                      size="xs"
                       disabled={isSelf || (isLastActiveAdmin && isActive)}
                       pendingText="در حال تغییر…"
                       title={
@@ -298,7 +238,6 @@ export async function UsersContent({
                             ? "حداقل یک مدیر فعال باید باقی بماند"
                             : undefined
                       }
-                      className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1.5 text-xs text-muted hover:border-border-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {isActive ? (
                         <>
@@ -312,7 +251,7 @@ export async function UsersContent({
                         </>
                       )}
                     </SubmitButton>
-                  </form>
+                  </ActionToastForm>
                 </td>,
               ],
             };

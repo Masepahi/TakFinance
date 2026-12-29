@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Coffee, Info } from "lucide-react";
 import { APP_NAME, isSupabaseConfigured } from "@/lib/env";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { ForgotPasswordForm } from "./forgot-password-form";
 
 export const metadata: Metadata = { title: "بازیابی رمز عبور" };
@@ -24,7 +26,7 @@ export default function ForgotPasswordPage() {
         {configured ? (
           <ForgotPasswordForm />
         ) : (
-          <div className="rounded-xl border border-border bg-surface p-5 shadow-card">
+          <Card className="p-5">
             <p className="flex items-start gap-2 text-sm text-muted">
               <Info aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
               <span>
@@ -33,11 +35,13 @@ export default function ForgotPasswordPage() {
                 بازیابی رمز فعال می‌شود.
               </span>
             </p>
-          </div>
+          </Card>
         )}
 
         <p className="mt-5 text-center text-xs">
-          <Link href="/login" className="font-medium text-primary hover:underline">بازگشت به صفحه ورود</Link>
+          <Button asChild variant="link" size="sm">
+            <Link href="/login">بازگشت به صفحه ورود</Link>
+          </Button>
         </p>
       </div>
     </main>

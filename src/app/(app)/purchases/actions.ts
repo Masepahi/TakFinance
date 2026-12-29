@@ -1,20 +1,32 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { actionError, actionSuccess, type ActionState } from "@/lib/action-state";
+import { requireAdminAction, requireStaffOrAdminAction } from "@/lib/auth/action-guards";
 import { getCurrentUser } from "@/lib/auth/session";
 import { friendlyError } from "@/lib/errors";
 import { formText, isUuid, parseNumberInput } from "@/lib/format/parse";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getServerClient } from "@/lib/supabase/server";
 
-export async function createPurchaseAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
+/** پیام‌های موفقیت عملیات خرید (با toast نمایش داده می‌شوند — بدون بنر ?status=) */
+const SUCCESS_MESSAGES: Record<string, string> = {
+  created: "خرید ثبت شد؛ موجودی و میانگین بهای مواد به‌روزرسانی شد.",
+  returned: "برگشت از خرید ثبت شد؛ موجودی و میانگین بها اصلاح گردید.",
+  updated: "مشخصات فاکتور خرید ویرایش شد.",
+  deleted: "خرید حذف شد؛ باقیمانده موجودی برگردانده و در Audit ثبت گردید.",
+  "return-updated": "مقدار برگشت اصلاح شد؛ موجودی و میانگین بهای مواد به‌روزرسانی شد.",
+  "return-deleted": "برگشت لغو شد؛ کالا به موجودی برگشت و مبلغ فاکتور اصلاح گردید.",
+};
+
+export async function createPurchaseAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireStaffOrAdminAction();
   const rawItems = formText(formData, "items", 20000);
   let items: unknown;
   try { items = JSON.parse(rawItems); } catch { items = null; }
-  if (!Array.isArray(items) || items.length === 0) redirect("/purchases?error=" + encodeURIComponent("حداقل یک قلم خرید لازم است."));
+  if (!Array.isArray(items) || items.length === 0) {
+    return actionError("حداقل یک قلم خرید لازم است.");
+  }
 
   const supplierRaw = formText(formData, "supplierId", 40);
   const methodRaw = formText(formData, "paymentMethodId", 40);
@@ -33,22 +45,20 @@ export async function createPurchaseAction(formData: FormData): Promise<void> {
     p_payment_note: formText(formData, "paymentNote", 200) || null,
   });
   if (error) {
-    redirect("/purchases?error=" + encodeURIComponent(friendlyError(error.message, "ثبت فاکتور خرید ناموفق بود؛ اطلاعات و موجودی را بررسی کنید.")));
+    return actionError(friendlyError(error.message, "ثبت فاکتور خرید ناموفق بود؛ اطلاعات و موجودی را بررسی کنید."));
   }
   revalidatePath("/purchases");
   revalidatePath("/inventory");
   revalidatePath("/recipes");
   revalidatePath("/products");
   revalidatePath("/");
-  redirect("/purchases?status=created");
+  return actionSuccess(SUCCESS_MESSAGES.created);
 }
 
-export async function createSupplierAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function createSupplierAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdminAction();
   const name = formText(formData, "name", 80);
-  if (name.length < 2) redirect("/purchases?error=" + encodeURIComponent("نام تأمین‌کننده کوتاه است."));
+  if (name.length < 2) return actionError("نام تأمین‌کننده کوتاه است.");
   const db = getAdminClient();
   const { error } = await db.from("suppliers").insert({
     name,
@@ -56,24 +66,22 @@ export async function createSupplierAction(formData: FormData): Promise<void> {
     phone: formText(formData, "phone", 30) || null,
     address: formText(formData, "address", 200) || null,
   });
-  if (error) redirect("/purchases?error=" + encodeURIComponent(friendlyError(error.message, "ثبت تأمین‌کننده ناموفق بود.")));
+  if (error) return actionError(friendlyError(error.message, "ثبت تأمین‌کننده ناموفق بود."));
   revalidatePath("/purchases");
   revalidatePath("/inventory");
-  redirect("/purchases?status=supplier-created");
+  return actionSuccess("تأمین‌کننده ثبت شد.");
 }
 
-export async function toggleSupplierAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function toggleSupplierAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdminAction();
   const id = formText(formData, "id", 40);
-  if (!isUuid(id)) redirect("/purchases?error=" + encodeURIComponent("شناسه نامعتبر است."));
+  if (!isUuid(id)) return actionError("شناسه نامعتبر است.");
   const db = getAdminClient();
   const { data: sup } = await db.from("suppliers").select("is_active").eq("id", id).maybeSingle();
-  if (!sup) redirect("/purchases?error=" + encodeURIComponent("تأمین‌کننده یافت نشد."));
+  if (!sup) return actionError("تأمین‌کننده یافت نشد.");
   await db.from("suppliers").update({ is_active: !sup.is_active }).eq("id", id);
   revalidatePath("/purchases");
-  redirect("/purchases?status=supplier-updated");
+  return actionSuccess("وضعیت تأمین‌کننده به‌روزرسانی شد.");
 }
 
 
@@ -137,12 +145,10 @@ export async function quickCreateIngredientAction(payload: {
 }
 
 /** ویرایش مشخصات فاکتور خرید (فقط مدیر) — اقلام و موجودی دست‌نمی‌خورد */
-export async function updatePurchaseDetailsAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function updatePurchaseDetailsAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdminAction();
   const purchaseId = formText(formData, "purchaseId", 40);
-  if (!isUuid(purchaseId)) redirect("/purchases?error=" + encodeURIComponent("خرید انتخابی معتبر نیست."));
+  if (!isUuid(purchaseId)) return actionError("خرید انتخابی معتبر نیست.");
 
   const dateRaw = formText(formData, "purchaseDate", 10);
   const invoiceNo = formText(formData, "invoiceNo", 60);
@@ -150,7 +156,7 @@ export async function updatePurchaseDetailsAction(formData: FormData): Promise<v
   const paidAmount = parseNumberInput(formData.get("paidAmount"));
   const methodRaw = formText(formData, "paymentMethodId", 40);
   if (!Number.isFinite(paidAmount) || paidAmount < 0) {
-    redirect("/purchases?error=" + encodeURIComponent("مبلغ پرداختی نامعتبر است."));
+    return actionError("مبلغ پرداختی نامعتبر است.");
   }
   const purchaseDate = /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) ? dateRaw : null;
 
@@ -164,27 +170,25 @@ export async function updatePurchaseDetailsAction(formData: FormData): Promise<v
     p_payment_method_id: isUuid(methodRaw) ? methodRaw : null,
   });
   if (error) {
-    redirect("/purchases?error=" + encodeURIComponent(friendlyError(error.message, "ویرایش خرید ناموفق بود.")));
+    return actionError(friendlyError(error.message, "ویرایش خرید ناموفق بود."));
   }
   revalidatePath("/purchases");
   revalidatePath("/finance");
   revalidatePath("/expenses");
   revalidatePath("/");
-  redirect("/purchases?status=updated");
+  return actionSuccess(SUCCESS_MESSAGES.updated);
 }
 
 /**
  * حذف کامل خرید (فقط مدیر) — با برگرداندن خودکار باقیمانده موجودی،
  * اصلاح میانگین موزون و ثبت کامل در Audit. اگر موجودی کافی نباشد متوقف می‌شود.
  */
-export async function deletePurchaseAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function deletePurchaseAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdminAction();
   const purchaseId = formText(formData, "purchaseId", 40);
   const reason = formText(formData, "reason", 200);
-  if (!isUuid(purchaseId)) redirect("/purchases?error=" + encodeURIComponent("خرید انتخابی معتبر نیست."));
-  if (reason.length < 2) redirect("/purchases?error=" + encodeURIComponent("دلیل حذف خرید الزامی است."));
+  if (!isUuid(purchaseId)) return actionError("خرید انتخابی معتبر نیست.");
+  if (reason.length < 2) return actionError("دلیل حذف خرید الزامی است.");
 
   const supabase = await getServerClient();
   const { error } = await supabase.rpc("delete_purchase", {
@@ -192,7 +196,7 @@ export async function deletePurchaseAction(formData: FormData): Promise<void> {
     p_reason: reason,
   });
   if (error) {
-    redirect("/purchases?error=" + encodeURIComponent(friendlyError(error.message, "حذف خرید ناموفق بود؛ موجودی فعلی را بررسی کنید.")));
+    return actionError(friendlyError(error.message, "حذف خرید ناموفق بود؛ موجودی فعلی را بررسی کنید."));
   }
   revalidatePath("/purchases");
   revalidatePath("/inventory");
@@ -201,7 +205,7 @@ export async function deletePurchaseAction(formData: FormData): Promise<void> {
   revalidatePath("/recipes");
   revalidatePath("/products");
   revalidatePath("/");
-  redirect("/purchases?status=deleted");
+  return actionSuccess(SUCCESS_MESSAGES.deleted);
 }
 
 /**
@@ -210,16 +214,14 @@ export async function deletePurchaseAction(formData: FormData): Promise<void> {
  * - مقدار جدید کمتر از قبل → انصراف بخشی از برگشت (reverse_purchase_return)
  * موجودی، میانگین موزون و مبلغ فاکتور همگی در پایگاه داده اصلاح می‌شوند.
  */
-export async function updatePurchaseReturnAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function updatePurchaseReturnAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdminAction();
   const itemId = formText(formData, "itemId", 40);
   const newQty = parseNumberInput(formData.get("quantity"));
   const reason = formText(formData, "reason", 200);
-  if (!isUuid(itemId)) redirect("/purchases?error=" + encodeURIComponent("قلم خرید معتبر نیست."));
-  if (!Number.isFinite(newQty) || newQty < 0) redirect("/purchases?error=" + encodeURIComponent("مقدار برگشت جدید نامعتبر است."));
-  if (reason.length < 2) redirect("/purchases?error=" + encodeURIComponent("دلیل اصلاح برگشت الزامی است."));
+  if (!isUuid(itemId)) return actionError("قلم خرید معتبر نیست.");
+  if (!Number.isFinite(newQty) || newQty < 0) return actionError("مقدار برگشت جدید نامعتبر است.");
+  if (reason.length < 2) return actionError("دلیل اصلاح برگشت الزامی است.");
 
   const supabase = await getServerClient();
   const { data: item } = await supabase
@@ -227,11 +229,11 @@ export async function updatePurchaseReturnAction(formData: FormData): Promise<vo
     .select("id, quantity, returned_quantity")
     .eq("id", itemId)
     .maybeSingle();
-  if (!item) redirect("/purchases?error=" + encodeURIComponent("قلم خرید پیدا نشد."));
+  if (!item) return actionError("قلم خرید پیدا نشد.");
   const current = Math.round(Number(item.returned_quantity ?? 0) * 1000) / 1000;
   const limit = Number(item.quantity);
   if (newQty > limit + 0.0001) {
-    redirect("/purchases?error=" + encodeURIComponent("مقدار برگشت جدید نمی‌تواند بیشتر از مقدار خرید باشد."));
+    return actionError("مقدار برگشت جدید نمی‌تواند بیشتر از مقدار خرید باشد.");
   }
   const delta = Math.round((newQty - current) * 1000) / 1000;
   if (delta > 0) {
@@ -240,14 +242,14 @@ export async function updatePurchaseReturnAction(formData: FormData): Promise<vo
       p_quantity: delta,
       p_reason: reason,
     });
-    if (error) redirect("/purchases?error=" + encodeURIComponent(friendlyError(error.message, "افزایش برگشت ناموفق بود؛ موجودی را بررسی کنید.")));
+    if (error) return actionError(friendlyError(error.message, "افزایش برگشت ناموفق بود؛ موجودی را بررسی کنید."));
   } else if (delta < 0) {
     const { error } = await supabase.rpc("reverse_purchase_return", {
       p_purchase_item_id: itemId,
       p_quantity: -delta,
       p_reason: reason,
     });
-    if (error) redirect("/purchases?error=" + encodeURIComponent(friendlyError(error.message, "کاهش برگشت ناموفق بود.")));
+    if (error) return actionError(friendlyError(error.message, "کاهش برگشت ناموفق بود."));
   }
   revalidatePath("/purchases");
   revalidatePath("/inventory");
@@ -256,17 +258,15 @@ export async function updatePurchaseReturnAction(formData: FormData): Promise<vo
   revalidatePath("/recipes");
   revalidatePath("/products");
   revalidatePath("/");
-  redirect("/purchases?status=return-updated");
+  return actionSuccess(SUCCESS_MESSAGES["return-updated"]);
 }
 
 /** لغو کامل برگشت یک قلم (مدیر) — موجودی و مبلغ فاکتور برمی‌گردد */
-export async function deletePurchaseReturnAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function deletePurchaseReturnAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdminAction();
   const itemId = formText(formData, "itemId", 40);
   const reason = formText(formData, "reason", 200) || "انصراف کامل برگشت توسط مدیر";
-  if (!isUuid(itemId)) redirect("/purchases?error=" + encodeURIComponent("قلم خرید معتبر نیست."));
+  if (!isUuid(itemId)) return actionError("قلم خرید معتبر نیست.");
 
   const supabase = await getServerClient();
   const { data: item } = await supabase
@@ -274,16 +274,16 @@ export async function deletePurchaseReturnAction(formData: FormData): Promise<vo
     .select("id, returned_quantity")
     .eq("id", itemId)
     .maybeSingle();
-  if (!item) redirect("/purchases?error=" + encodeURIComponent("قلم خرید پیدا نشد."));
+  if (!item) return actionError("قلم خرید پیدا نشد.");
   const returned = Math.round(Number(item.returned_quantity ?? 0) * 1000) / 1000;
-  if (returned <= 0) redirect("/purchases?error=" + encodeURIComponent("برگشتی برای این قلم ثبت نشده است."));
+  if (returned <= 0) return actionError("برگشتی برای این قلم ثبت نشده است.");
 
   const { error } = await supabase.rpc("reverse_purchase_return", {
     p_purchase_item_id: itemId,
     p_quantity: returned,
     p_reason: reason,
   });
-  if (error) redirect("/purchases?error=" + encodeURIComponent(friendlyError(error.message, "لغو برگشت ناموفق بود.")));
+  if (error) return actionError(friendlyError(error.message, "لغو برگشت ناموفق بود."));
   revalidatePath("/purchases");
   revalidatePath("/inventory");
   revalidatePath("/finance");
@@ -291,7 +291,7 @@ export async function deletePurchaseReturnAction(formData: FormData): Promise<vo
   revalidatePath("/recipes");
   revalidatePath("/products");
   revalidatePath("/");
-  redirect("/purchases?status=return-deleted");
+  return actionSuccess(SUCCESS_MESSAGES["return-deleted"]);
 }
 
 /**
@@ -340,15 +340,13 @@ export async function quickUpdateIngredientAction(payload: {
 }
 
 /** برگشت از خرید و اصلاح فاکتور (فقط مدیر) — اتمیک در پایگاه داده */
-export async function returnPurchaseItemAction(formData: FormData): Promise<void> {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
+export async function returnPurchaseItemAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdminAction();
   const itemId = formText(formData, "itemId", 40);
   const quantity = parseNumberInput(formData.get("quantity"));
   const reason = formText(formData, "reason", 200);
   if (!isUuid(itemId) || !Number.isFinite(quantity) || quantity <= 0 || reason.length < 2) {
-    redirect("/purchases?error=" + encodeURIComponent("مقدار و دلیل برگشت از خرید را کامل وارد کنید."));
+    return actionError("مقدار و دلیل برگشت از خرید را کامل وارد کنید.");
   }
   const supabase = await getServerClient();
   const { error } = await supabase.rpc("return_purchase_item", {
@@ -357,12 +355,12 @@ export async function returnPurchaseItemAction(formData: FormData): Promise<void
     p_reason: reason,
   });
   if (error) {
-    redirect("/purchases?error=" + encodeURIComponent(friendlyError(error.message, "برگشت از خرید ناموفق بود؛ موجودی فعلی را بررسی کنید.")));
+    return actionError(friendlyError(error.message, "برگشت از خرید ناموفق بود؛ موجودی فعلی را بررسی کنید."));
   }
   revalidatePath("/purchases");
   revalidatePath("/inventory");
   revalidatePath("/recipes");
   revalidatePath("/products");
   revalidatePath("/");
-  redirect("/purchases?status=returned");
+  return actionSuccess(SUCCESS_MESSAGES.returned);
 }

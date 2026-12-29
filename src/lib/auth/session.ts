@@ -9,6 +9,7 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
+import { io } from "next/cache";
 import { isSupabaseConfigured } from "@/lib/env";
 import { getServerClient } from "@/lib/supabase/server";
 import { isRole, type Role } from "./roles";
@@ -33,6 +34,11 @@ interface ProfileRow {
  * - خطای شبکه/پیکربندی → null (به‌جای شکستن صفحه)
  */
 export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+  // Cache Components (Next.js 16): کلاینت Supabase در اعتبارسنجی انقضای توکن
+  // داخلی Date.now() می‌خواند؛ با io() خواندن به زمان درخواست منتقل می‌شود تا
+  // prerender با خطای «unstable value» متوقف نشود (همان الگوی TodayBadge).
+  await io();
+
   if (!isSupabaseConfigured) {
     return null;
   }

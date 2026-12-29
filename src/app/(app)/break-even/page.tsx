@@ -1,6 +1,10 @@
 import { Suspense } from "react";
-import { Loader2, Scale } from "lucide-react";
+import { Scale } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { KpiCard } from "@/components/ui/kpi-card";
+import { SuspenseLoader } from "@/components/ui/suspense-loader";
+import { JalaliDateInput } from "@/components/ui/jalali-date-input";
+import { SubmitButton } from "@/components/ui/submit-button";
 import { PageHeader } from "@/components/ui/page-header";
 import { SortableTable } from "@/components/ui/sortable-table";
 import { requireAdminPage } from "@/lib/auth/guards";
@@ -10,13 +14,12 @@ import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { io } from "next/cache";
 
 export const metadata = { title: "تحلیل سر به سر" };
-const inputCls = "rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
 
 export default function BreakEvenPage({ searchParams }: PageProps<"/break-even">) {
   return (
     <>
-      <PageHeader title="تحلیل سر به سر" description="نقطه سودآوری با روش حاشیه مشارکت و لحاظ آمیخته فروش" />
-      <Suspense fallback={<div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-4 py-6 text-sm text-muted"><Loader2 className="h-4 w-4 animate-spin" /> در حال محاسبه…</div>}>
+      <PageHeader title="تحلیل سر به سر" />
+      <Suspense fallback={<SuspenseLoader text="در حال محاسبه…" />}>
         <Content searchParams={searchParams} />
       </Suspense>
     </>
@@ -41,23 +44,26 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
     <div className="space-y-4">
       <Card>
         <CardBody>
-          <form method="get" className="flex flex-wrap items-end gap-3">
-            <label className="text-xs"><span className="mb-1 block font-medium">از تاریخ</span><input type="date" name="from" defaultValue={monthFrom} className={inputCls} /></label>
-            <label className="text-xs"><span className="mb-1 block font-medium">تا تاریخ</span><input type="date" name="to" defaultValue={toKey} className={inputCls} /></label>
-            <button className="rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover">محاسبه</button>
+          {/* فرم فیلتر GET است تا بازه (?from/to) در آدرس بماند و قابل اشتراک باشد */}
+          <form method="get" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+            <JalaliDateInput name="from" defaultValue={monthFrom} label="از تاریخ" />
+            <JalaliDateInput name="to" defaultValue={toKey} label="تا تاریخ" />
+            <div className="flex items-end">
+              <SubmitButton size="sm">محاسبه</SubmitButton>
+            </div>
           </form>
         </CardBody>
       </Card>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="فروش خالص بازه" value={formatToman(be.revenue)} />
-        <Kpi label="بهای مواد (هزینه متغیر)" value={formatToman(be.cogs)} />
-        <Kpi label="حاشیه مشارکت" value={formatToman(be.contribution)} />
-        <Kpi label="هزینه‌های ثابت بازه" value={formatToman(r.fixedExpenses)} />
-        <Kpi label="نسبت حاشیه مشارکت وزنی" value={be.weightedCmRatio === null ? "—" : `${formatNumber(be.weightedCmRatio * 100, { fractionDigits: 2 })}٪`} />
-        <Kpi label="میانگین موزون حاشیه هر قلم" value={be.weightedUnitContribution === null ? "—" : formatToman(be.weightedUnitContribution)} />
-        <Kpi label="درآمد سر به سر" value={be.breakEvenRevenue === null ? "غیرقابل محاسبه" : formatToman(be.breakEvenRevenue)} tone={be.breakEvenRevenue !== null && be.revenue >= be.breakEvenRevenue ? "success" : "warning"} />
-        <Kpi label="تعداد اقلام سر به سر" value={be.breakEvenItems === null ? "غیرقابل محاسبه" : formatNumber(Math.ceil(be.breakEvenItems))} />
+        <KpiCard label="فروش خالص بازه" value={formatToman(be.revenue)} />
+        <KpiCard label="بهای مواد (هزینه متغیر)" value={formatToman(be.cogs)} />
+        <KpiCard label="حاشیه مشارکت" value={formatToman(be.contribution)} />
+        <KpiCard label="هزینه‌های ثابت بازه" value={formatToman(r.fixedExpenses)} />
+        <KpiCard label="نسبت حاشیه مشارکت وزنی" value={be.weightedCmRatio === null ? "—" : `${formatNumber(be.weightedCmRatio * 100, { fractionDigits: 2 })}٪`} />
+        <KpiCard label="میانگین موزون حاشیه هر قلم" value={be.weightedUnitContribution === null ? "—" : formatToman(be.weightedUnitContribution)} />
+        <KpiCard label="درآمد سر به سر" value={be.breakEvenRevenue === null ? "غیرقابل محاسبه" : formatToman(be.breakEvenRevenue)} tone={be.breakEvenRevenue !== null && be.revenue >= be.breakEvenRevenue ? "success" : "warning"} />
+        <KpiCard label="تعداد اقلام سر به سر" value={be.breakEvenItems === null ? "غیرقابل محاسبه" : formatNumber(Math.ceil(be.breakEvenItems))} />
       </div>
 
       <Card>
@@ -82,7 +88,7 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       </Card>
 
       <Card>
-        <CardHeader title="حاشیه مشارکت محصولات" description="قیمت فروش میانگین، بهای تمام‌شده میانگین و حاشیه هر قلم" />
+        <CardHeader title="حاشیه مشارکت محصولات" />
         <SortableTable
           tableClassName="w-full min-w-[560px] text-sm"
           emptyMessage="فروشی در این بازه ثبت نشده است."
@@ -122,6 +128,3 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   );
 }
 
-function Kpi({ label, value, tone }: { label: string; value: string; tone?: "success" | "warning" }) {
-  return <Card><CardBody><p className="text-[11px] text-muted">{label}</p><p className={`mt-1 text-base font-bold ${tone === "success" ? "text-success" : tone === "warning" ? "text-warning" : ""}`}>{value}</p></CardBody></Card>;
-}

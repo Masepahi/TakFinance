@@ -2,17 +2,28 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { CircleCheck, Loader2, Mail } from "lucide-react";
-import { requestPasswordResetAction } from "@/lib/auth/actions";
+import { CircleCheck, Mail } from "lucide-react";
 import type { PasswordResetRequestState } from "@/lib/auth/types";
+import { requestPasswordResetAction } from "@/lib/auth/actions";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { FormError } from "@/components/ui/form-error";
+import { Input } from "@/components/ui/input";
+import { SubmitButton } from "@/components/ui/submit-button";
 
-const initialState: PasswordResetRequestState = {};
-
+/**
+ * فرم بازیابی رمز عبور. در صورت موفقیت، حالت تأیید با همان کارت نشان داده
+ * می‌شود (state.message از اکشن می‌آید)؛ خطاها با FormError نشان داده می‌شوند.
+ */
 export function ForgotPasswordForm() {
-  const [state, formAction, pending] = useActionState(requestPasswordResetAction, initialState);
+  const [state, formAction] = useActionState(
+    requestPasswordResetAction,
+    {} as PasswordResetRequestState,
+  );
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-5 shadow-card">
+    <Card className="p-5">
       {state.success ? (
         <div className="space-y-3 text-center">
           <span aria-hidden className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-success-soft text-success">
@@ -23,13 +34,15 @@ export function ForgotPasswordForm() {
           <p className="text-[11px] leading-5 text-muted">
             لینک ایمیل شما را به صفحه «تغییر رمز عبور» می‌برد. اگر ایمیل نرسید، پوشه هرزنامه را ببینید یا دوباره تلاش کنید.
           </p>
-          <Link href="/login" className="inline-flex rounded-lg bg-primary px-4 py-2 text-xs font-medium text-primary-fg hover:bg-primary-hover">بازگشت به ورود</Link>
+          <Button asChild size="sm">
+            <Link href="/login">بازگشت به ورود</Link>
+          </Button>
         </div>
       ) : (
         <form action={formAction} noValidate className="space-y-4">
-          <div>
-            <label htmlFor="forgot-email" className="mb-1.5 block text-sm font-medium text-foreground">ایمیل</label>
-            <input
+          <Field>
+            <FieldLabel htmlFor="forgot-email">ایمیل</FieldLabel>
+            <Input
               id="forgot-email"
               name="email"
               type="email"
@@ -38,18 +51,15 @@ export function ForgotPasswordForm() {
               inputMode="email"
               required
               placeholder="name@example.com"
-              className="w-full rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted/60 focus:border-primary focus:outline-none"
             />
-          </div>
-          {state.error ? (
-            <p role="alert" className="rounded-lg border border-danger/20 bg-danger-soft px-3 py-2 text-xs leading-5 text-danger">{state.error}</p>
-          ) : null}
-          <button type="submit" disabled={pending} className="flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60">
-            {pending ? <Loader2 aria-hidden className="h-4 w-4 animate-spin" /> : <Mail aria-hidden className="h-4 w-4" />}
-            {pending ? "در حال ارسال…" : "ارسال لینک بازیابی"}
-          </button>
+          </Field>
+          <FormError message={state.error} />
+          <SubmitButton variant="default" size="lg" className="w-full" pendingText="در حال ارسال…">
+            <Mail aria-hidden className="h-4 w-4" />
+            ارسال لینک بازیابی
+          </SubmitButton>
         </form>
       )}
-    </div>
+    </Card>
   );
 }

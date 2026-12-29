@@ -106,11 +106,10 @@ describe("فرم خرید — حفظ اطلاعات بعد از خطا و تار
 
   it("پیش‌فرض روش پرداخت اولین روش فهرست (کارت‌خوان) است و خطای سرور کنار دکمه ثبت هم نمایش داده می‌شود", () => {
     expect(form).toContain("useState(paymentMethods[0]?.id ?? \"\")");
-    expect(form).toContain("role=\"alert\"");
+    expect(form).toContain("FormError"); // پیام خطای استاندارد (role=alert داخل FormError)
     expect(form).toContain("formRef.current?.requestSubmit()");
     // دکمه ثبت برجسته (شفافیت کلیک)
     expect(form).toContain("shadow-lg");
-    expect(form).toContain("ring-2 ring-primary/25");
   });
 });
 
@@ -149,22 +148,24 @@ describe("ضایعات محصولات فروشی", () => {
 describe("تاریخچه خرید — ویرایش و حذف", () => {
   const page = read("src/app/(app)/purchases/page.tsx");
   const actions = read("src/app/(app)/purchases/actions.ts");
+  const rows = read("src/app/(app)/purchases/purchase-rows.tsx");
 
   it("اکشن‌های ویرایش/حذف فقط برای مدیر با پیام فارسی خطا دارند", () => {
     expect(actions).toContain("updatePurchaseDetailsAction");
     expect(actions).toContain("deletePurchaseAction");
-    expect(actions).toContain('user.role !== "admin"');
+    expect(actions).toContain("requireAdminAction()"); // گارد مشترک (جایگزین چک دستی نقش)
     expect(actions).toContain('rpc("update_purchase_details"');
     expect(actions).toContain('rpc("delete_purchase"');
     expect(actions).toContain("دلیل حذف خرید الزامی است");
   });
 
   it("ردیف‌های تاریخچه فرم ویرایش و حذف با تأیید دارند", () => {
-    expect(page).toContain("updatePurchaseDetailsAction");
-    expect(page).toContain("ConfirmActionForm");
-    expect(page).toContain("ویرایش مشخصات");
-    expect(page).toContain("JalaliDateInput");
-    expect(page).toContain("deleted:");
+    expect(rows).toContain("updatePurchaseDetailsAction");
+    expect(rows).toContain("ConfirmActionForm");
+    expect(rows).toContain("ویرایش مشخصات");
+    expect(rows).toContain("JalaliDateInput");
+    // پیام موفقیت حذف ActionState اکشن است (toast) نه بنر صفحه
+    expect(actions).toContain("deleted:");
   });
 
   it("ردیف‌های برگشت‌شده (مبلغ صفر با پرداختی) برچسب شفاف می‌گیرند", () => {

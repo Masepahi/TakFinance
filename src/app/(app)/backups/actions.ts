@@ -1,22 +1,23 @@
 "use server";
 
+/**
+ * Server Actions پشتیبان‌گیری — فقط مدیر سیستم (requireAdminAction).
+ * نتیجهٔ همهٔ اکشن‌ها `ActionState` است و feedback با toast نشان داده می‌شود.
+ * محافظت‌های سرور دست‌نخورده می‌مانند: آخرین پشتیبان سالم هرگز حذف نمی‌شود و
+ * همهٔ عملیات‌ها در audit log ثبت می‌شوند. فرم حذف بدون تأیید کلاینتی است.
+ */
+
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { actionError, actionSuccess, type ActionState } from "@/lib/action-state";
+import { requireAdminAction } from "@/lib/auth/action-guards";
 import { logAudit } from "@/lib/auth/audit";
-import { getCurrentUser } from "@/lib/auth/session";
 import { BACKUP_TABLES } from "@/lib/data/csv";
 import { isUuid } from "@/lib/format/parse";
 import { parseBackupJson, type BackupPayload } from "@/lib/data/backup";
+import { friendlyError } from "@/lib/errors";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { APP_VERSION } from "@/lib/version";
-
-async function requireAdmin() {
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "admin") redirect("/orders");
-  return user;
-}
 
 async function fetchAllRows(
   db: ReturnType<typeof getAdminClient>,
@@ -34,18 +35,24 @@ async function fetchAllRows(
   return { rows, error: null };
 }
 
-function fail(msg: string): never {
-  redirect("/backups?error=" + encodeURIComponent(msg.slice(0, 200)));
+/** خطا به شکل ActionState برمی‌گردد (بدون ?error= در آدرس). */
+function fail(message: string): ActionState {
+  return actionError(message);
 }
 
-export async function createBackupAction(): Promise<void> {
-  const user = await requireAdmin();
+export async function createBackupAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  // این اکشن فرم داده‌ای ندارد؛ امضا برای سازگاری با الگوی ActionState است.
+  void formData;
+  const user = await requireAdminAction();
   const db = getAdminClient();
   const data: Record<string, Array<Record<string, unknown>>> = {};
   const counts: Record<string, number> = {};
   for (const table of BACKUP_TABLES) {
     const { rows, error } = await fetchAllRows(db, table);
-    if (error) fail(`خواندن جدول ${table} ناموفق بود: ${error}`);
+    if (error) return fail(friendlyError(error, `خواندن جدول ${table} ناموفق بود.`));
     data[table] = rows;
     counts[table] = rows.length;
   }
@@ -60,7 +67,9 @@ export async function createBackupAction(): Promise<void> {
     contentType: "application/json",
     upsert: false,
   });
-  if (uploaded.error) fail(`ذخیره فایل پشتیبان ناموفق بود: ${uploaded.error.message}`);
+  if (uploaded.error) {
+    return fail(friendlyError(uploaded.error.message, "ذخیره فایل پشتیبان ناموفق بود."));
+  }
   const size = Buffer.byteLength(content, "utf8");
   const { error } = await db.from("backups").insert({
     file_path: fileName,
@@ -75,24 +84,27 @@ export async function createBackupAction(): Promise<void> {
   });
   if (error) {
     await db.storage.from("backups").remove([fileName]);
-    fail("ثبت متادیتای پشتیبان ناموفق بود.");
+    return fail("ثبت متادیتای پشتیبان ناموفق بود.");
   }
   await logAudit({ action: "create", entityType: "backup", after: { file: fileName, size, rows: counts } });
   revalidatePath("/backups");
-  redirect("/backups?status=created");
+  return actionSuccess("پشتیبان جدید ساخته شد و در فضای ذخیره‌سازی قرار گرفت.");
 }
 
-export async function verifyBackupAction(formData: FormData): Promise<void> {
-  await requireAdmin();
+export async function verifyBackupAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdminAction();
   const id = String(formData.get("id") ?? "");
-  if (!isUuid(id)) fail("شناسه نامعتبر است.");
+  if (!isUuid(id)) return fail("شناسه نامعتبر است.");
   const db = getAdminClient();
   const { data: row } = await db.from("backups").select("id, file_path, checksum").eq("id", id).maybeSingle();
-  if (!row) fail("پشتیبان یافت نشد.");
+  if (!row) return fail("پشتیبان یافت نشد.");
   const downloaded = await db.storage.from("backups").download(row.file_path);
   if (downloaded.error || !downloaded.data) {
     await db.from("backups").update({ status: "corrupt" }).eq("id", id);
-    fail("فایل پشتیبان در فضای ذخیره‌سازی یافت نشد یا خوانده نشد.");
+    return fail("فایل پشتیبان در فضای ذخیره‌سازی یافت نشد یا خوانده نشد.");
   }
   const text = await downloaded.data.text();
   const parsed = parseBackupJson(text);
@@ -100,26 +112,33 @@ export async function verifyBackupAction(formData: FormData): Promise<void> {
   const ok = Boolean(parsed) && (!row.checksum || hash === row.checksum);
   await db.from("backups").update({ status: ok ? "ok" : "corrupt" }).eq("id", id);
   revalidatePath("/backups");
-  redirect(`/backups?status=${ok ? "verified" : "corrupt"}`);
+  return ok
+    ? actionSuccess("اعتبارسنجی فایل پشتیبان موفق بود.")
+    : fail("فایل پشتیبان معتبر نیست یا با چک‌سام مطابقت ندارد.");
 }
 
-export async function deleteBackupAction(formData: FormData): Promise<void> {
-  await requireAdmin();
+export async function deleteBackupAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  await requireAdminAction();
   const id = String(formData.get("id") ?? "");
-  if (!isUuid(id)) fail("شناسه نامعتبر است.");
+  if (!isUuid(id)) return fail("شناسه نامعتبر است.");
   const db = getAdminClient();
   const { data: row } = await db.from("backups").select("id, file_path, status").eq("id", id).maybeSingle();
-  if (!row) fail("پشتیبان یافت نشد.");
+  if (!row) return fail("پشتیبان یافت نشد.");
   // محافظت: آخرین پشتیبان سالم هرگز حذف نمی‌شود
   if (row.status === "ok") {
     const { count } = await db.from("backups").select("id", { count: "exact", head: true }).eq("status", "ok");
-    if ((count ?? 0) <= 1) fail("آخرین پشتیبان سالم قابل حذف نیست؛ ابتدا یک پشتیبان جدید بسازید.");
+    if ((count ?? 0) <= 1) {
+      return fail("آخرین پشتیبان سالم قابل حذف نیست؛ ابتدا یک پشتیبان جدید بسازید.");
+    }
   }
   const removed = await db.storage.from("backups").remove([row.file_path]);
-  if (removed.error) fail("حذف فایل از فضای ذخیره‌سازی ناموفق بود.");
+  if (removed.error) return fail("حذف فایل از فضای ذخیره‌سازی ناموفق بود.");
   const { error } = await db.from("backups").delete().eq("id", id);
-  if (error) fail("حذف رکورد پشتیبان ناموفق بود.");
+  if (error) return fail("حذف رکورد پشتیبان ناموفق بود.");
   await logAudit({ action: "delete", entityType: "backup", entityId: id, before: { file: row.file_path } });
   revalidatePath("/backups");
-  redirect("/backups?status=deleted");
+  return actionSuccess("پشتیبان حذف شد.");
 }

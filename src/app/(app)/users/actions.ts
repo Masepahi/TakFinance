@@ -4,17 +4,20 @@
  * Server Actions مدیریت کاربران — فقط مدیر سیستم.
  *
  * امنیت در سه لایه:
- *  ۱. این اکشن‌ها نقش فراخواننده را از نشست واقعی (getCurrentUser) بررسی می‌کنند.
+ *  ۱. این اکشن‌ها نقش فراخواننده را از نشست واقعی (requireAdminAction) بررسی می‌کنند.
  *  ۲. عملیات Auth (ساخت کاربر) فقط با کلاینت admin و در سمت سرور انجام می‌شود.
  *  ۳. به‌روزرسانی پروفایل‌ها با RLS (سیاست profiles_update_admin) پشتیبانی می‌شود.
+ *
+ * نتیجهٔ همهٔ اکشن‌ها `ActionState` است؛ پیام‌ها با toast (useActionToast) نشان
+ * داده می‌شوند. حذف کامل کاربر هرگز انجام نمی‌شود — فقط فعال/غیرفعال.
  */
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { actionError, actionSuccess, type ActionState } from "@/lib/action-state";
+import { requireAdminAction } from "@/lib/auth/action-guards";
 import { logAudit } from "@/lib/auth/audit";
-import { canManageUsers, isRole, wouldRemoveLastAdmin } from "@/lib/auth/roles";
-import { getCurrentUser, type SessionUser } from "@/lib/auth/session";
-import type { UserActionState } from "@/lib/auth/types";
+import { isRole, wouldRemoveLastAdmin } from "@/lib/auth/roles";
 import { isAdminClientConfigured, getAdminClient } from "@/lib/supabase/admin";
 import { getServerClient } from "@/lib/supabase/server";
 
@@ -29,14 +32,6 @@ interface ProfileRow {
   is_active: boolean | null;
 }
 
-/** بررسی دسترسی مدیر؛ در صورت نبود دسترسی، خروج با هدایت انجام می‌شود. */
-async function requireAdminActor(): Promise<SessionUser> {
-  const actor = await getCurrentUser();
-  if (!actor) redirect("/login");
-  if (!canManageUsers(actor.role)) redirect("/users?status=error-denied");
-  return actor;
-}
-
 async function countActiveAdmins(): Promise<number> {
   const supabase = await getServerClient();
   const { count } = await supabase
@@ -49,17 +44,15 @@ async function countActiveAdmins(): Promise<number> {
 
 /** ساخت کاربر جدید توسط مدیر (ایمیل تأییدشده، بدون نیاز به تأیید ایمیل). */
 export async function createUserAction(
-  _previous: UserActionState,
+  _previous: ActionState,
   formData: FormData,
-): Promise<UserActionState> {
-  const actor = await getCurrentUser();
-  if (!actor) return { error: "نشست شما معتبر نیست؛ دوباره وارد شوید." };
-  if (!canManageUsers(actor.role)) return { error: "دسترسی غیرمجاز." };
+): Promise<ActionState> {
+  await requireAdminAction();
+
   if (!isAdminClientConfigured()) {
-    return {
-      error:
-        "برای ساخت کاربر، کلید SUPABASE_SERVICE_ROLE_KEY باید در فایل ‎.env.local ثبت شده باشد.",
-    };
+    return actionError(
+      "برای ساخت کاربر، کلید SUPABASE_SERVICE_ROLE_KEY باید در فایل ‎.env.local ثبت شده باشد.",
+    );
   }
 
   const fullName = String(formData.get("fullName") ?? "").trim();
@@ -70,19 +63,21 @@ export async function createUserAction(
   const roleRaw = String(formData.get("role") ?? "staff");
 
   if (fullName.length < 2) {
-    return { error: "نام و نام خانوادگی را کامل وارد کنید." };
+    return actionError("نام و نام خانوادگی را کامل وارد کنید.");
   }
   if (fullName.length > 80) {
-    return { error: "نام و نام خانوادگی بیش از حد طولانی است." };
+    return actionError("نام و نام خانوادگی بیش از حد طولانی است.");
   }
   if (!EMAIL_PATTERN.test(email)) {
-    return { error: "قالب ایمیل درست نیست." };
+    return actionError("قالب ایمیل درست نیست.");
   }
   if (password.length < MIN_PASSWORD_LENGTH) {
-    return { error: `رمز عبور باید حداقل ${MIN_PASSWORD_LENGTH} کاراکتر باشد.` };
+    return actionError(
+      `رمز عبور باید حداقل ${MIN_PASSWORD_LENGTH} کاراکتر باشد.`,
+    );
   }
   if (!isRole(roleRaw)) {
-    return { error: "نقش انتخاب‌شده معتبر نیست." };
+    return actionError("نقش انتخاب‌شده معتبر نیست.");
   }
 
   let newUserId: string;
@@ -100,9 +95,11 @@ export async function createUserAction(
     if (createError || !created.user) {
       const message = createError?.message.toLowerCase() ?? "";
       if (message.includes("already") || message.includes("registered")) {
-        return { error: "کاربری با این ایمیل از قبل وجود دارد." };
+        return actionError("کاربری با این ایمیل از قبل وجود دارد.");
       }
-      return { error: "ساخت کاربر ناموفق بود. جزئیات را در لاگ سرور ببینید." };
+      return actionError(
+        "ساخت کاربر ناموفق بود. جزئیات را در لاگ سرور ببینید.",
+      );
     }
 
     newUserId = created.user.id;
@@ -116,17 +113,16 @@ export async function createUserAction(
 
     if (profileError) {
       console.error("createUser profile update failed:", profileError.message);
-      return {
-        error:
-          "کاربر در سیستم ورود ساخته شد اما تنظیم پروفایل ناموفق بود؛ دوباره تلاش کنید.",
-      };
+      return actionError(
+        "کاربر در سیستم ورود ساخته شد اما تنظیم پروفایل ناموفق بود؛ دوباره تلاش کنید.",
+      );
     }
   } catch (error) {
     console.error(
       "createUserAction failed:",
       error instanceof Error ? error.message : "unknown error",
     );
-    return { error: "ارتباط با پایگاه داده برقرار نشد." };
+    return actionError("ارتباط با پایگاه داده برقرار نشد.");
   }
 
   await logAudit({
@@ -136,23 +132,27 @@ export async function createUserAction(
     after: { email, full_name: fullName, role: roleRaw },
   });
 
+  // ناوبری واقعی: بازگشت به فهرست کاربران با دادهٔ تازه (بدون ?status=).
   revalidatePath("/users");
-  redirect("/users?status=user-created");
+  redirect("/users");
 }
 
 /** تغییر نقش یک کاربر. */
-export async function updateUserRoleAction(formData: FormData): Promise<void> {
-  const actor = await requireAdminActor();
+export async function updateUserRoleAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const actor = await requireAdminAction();
 
   const userId = String(formData.get("userId") ?? "");
   const roleRaw = String(formData.get("role") ?? "");
 
   if (!UUID_PATTERN.test(userId) || !isRole(roleRaw)) {
-    redirect("/users?status=error-invalid");
+    return actionError("ورودی نامعتبر است.");
   }
 
   if (userId === actor.id && roleRaw !== actor.role) {
-    redirect("/users?status=error-self-role");
+    return actionError("نمی‌توانید نقش حساب خودتان را تغییر دهید.");
   }
 
   // فقط دو نقش admin و staff مجاز است؛ isRole بالاتر این را تضمین کرده است.
@@ -165,11 +165,11 @@ export async function updateUserRoleAction(formData: FormData): Promise<void> {
     .maybeSingle<ProfileRow>();
 
   if (readError || !before) {
-    redirect("/users?status=error-not-found");
+    return actionError("کاربر موردنظر پیدا نشد.");
   }
 
   if (before.role === roleRaw) {
-    redirect("/users?status=role-updated");
+    return actionSuccess("نقش کاربر به‌روزرسانی شد.");
   }
 
   const wasActiveAdmin = before.role === "admin" && before.is_active === true;
@@ -177,7 +177,7 @@ export async function updateUserRoleAction(formData: FormData): Promise<void> {
   if (wasActiveAdmin && !willBeActiveAdmin) {
     const adminCount = await countActiveAdmins();
     if (wouldRemoveLastAdmin(adminCount, wasActiveAdmin, willBeActiveAdmin)) {
-      redirect("/users?status=error-last-admin");
+      return actionError("حداقل یک مدیر فعال باید در سیستم باقی بماند.");
     }
   }
 
@@ -187,7 +187,8 @@ export async function updateUserRoleAction(formData: FormData): Promise<void> {
     .eq("id", userId);
 
   if (updateError) {
-    redirect("/users?status=error-save");
+    console.error("updateUserRole failed:", updateError.message);
+    return actionError("ذخیره تغییرات ناموفق بود. دوباره تلاش کنید.");
   }
 
   await logAudit({
@@ -199,19 +200,22 @@ export async function updateUserRoleAction(formData: FormData): Promise<void> {
   });
 
   revalidatePath("/users");
-  redirect("/users?status=role-updated");
+  return actionSuccess("نقش کاربر به‌روزرسانی شد.");
 }
 
 /** فعال یا غیرفعال کردن حساب کاربر (بدون حذف؛ تاریخچه دست‌نخورده می‌ماند). */
-export async function toggleUserActiveAction(formData: FormData): Promise<void> {
-  const actor = await requireAdminActor();
+export async function toggleUserActiveAction(
+  _previous: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const actor = await requireAdminAction();
 
   const userId = String(formData.get("userId") ?? "");
   if (!UUID_PATTERN.test(userId)) {
-    redirect("/users?status=error-invalid");
+    return actionError("ورودی نامعتبر است.");
   }
   if (userId === actor.id) {
-    redirect("/users?status=error-self-active");
+    return actionError("نمی‌توانید حساب خودتان را غیرفعال کنید.");
   }
 
   const supabase = await getServerClient();
@@ -222,7 +226,7 @@ export async function toggleUserActiveAction(formData: FormData): Promise<void> 
     .maybeSingle<ProfileRow>();
 
   if (readError || !before) {
-    redirect("/users?status=error-not-found");
+    return actionError("کاربر موردنظر پیدا نشد.");
   }
 
   const nextActive = !(before.is_active === true);
@@ -230,7 +234,7 @@ export async function toggleUserActiveAction(formData: FormData): Promise<void> 
   if (!nextActive && before.role === "admin") {
     const adminCount = await countActiveAdmins();
     if (wouldRemoveLastAdmin(adminCount, true, false)) {
-      redirect("/users?status=error-last-admin");
+      return actionError("حداقل یک مدیر فعال باید در سیستم باقی بماند.");
     }
   }
 
@@ -240,7 +244,8 @@ export async function toggleUserActiveAction(formData: FormData): Promise<void> 
     .eq("id", userId);
 
   if (updateError) {
-    redirect("/users?status=error-save");
+    console.error("toggleUserActive failed:", updateError.message);
+    return actionError("ذخیره تغییرات ناموفق بود. دوباره تلاش کنید.");
   }
 
   await logAudit({
@@ -252,5 +257,7 @@ export async function toggleUserActiveAction(formData: FormData): Promise<void> 
   });
 
   revalidatePath("/users");
-  redirect(`/users?status=${nextActive ? "activated" : "deactivated"}`);
+  return actionSuccess(
+    nextActive ? "حساب کاربر فعال شد." : "حساب کاربر غیرفعال شد.",
+  );
 }

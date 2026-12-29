@@ -1,8 +1,21 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition, type ReactNode } from "react";
-import { ChevronDown, ChevronUp, Copy, Minus, Pencil, Plus, Search, ShoppingCart, Trash2 } from "lucide-react";
+import { useMemo, useRef, useState, useTransition } from "react";
+import { Copy, Pencil, Search, ShoppingCart, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { FormError } from "@/components/ui/form-error";
+import { Input } from "@/components/ui/input";
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
+import { Label } from "@/components/ui/label";
+import { NativeSelect } from "@/components/ui/native-select";
+import { ChipGroup } from "@/components/ui/chip-group";
+import { Textarea } from "@/components/ui/textarea";
+import { CartPanel } from "@/components/pos/cart-panel";
+import { CategoryChips } from "@/components/pos/category-chips";
+import { ProductGrid } from "@/components/pos/product-grid";
+import { QtyStepper } from "@/components/pos/qty-stepper";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import { computeOrderDiscount, type DiscountMode } from "@/lib/orders/discount";
 import { resolvePayments } from "@/lib/orders/payment-plan";
@@ -16,9 +29,6 @@ export interface CategoryOption { id: string; name: string; }
 export interface TopSeller { product_id: string; name: string; quantity: number; }
 
 interface CartLine { key: string; product_id: string; quantity: number; note: string; modifiers: string[]; }
-
-const inputCls = "w-full rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none";
-const btnTiny = "inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-[11px] text-muted hover:text-foreground";
 
 export function OrderForm({ products, categories, methods, tables, topSellers, today }: {
   products: OrderProduct[];
@@ -84,7 +94,6 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
   }, [cart]);
   const splitPaid = Object.values(splitAmounts).reduce((s, v) => s + (Number(v) || 0), 0);
   const remaining = total - splitPaid;
-  const topQty = useMemo(() => new Map(topSellers.map((t) => [t.product_id, t.quantity])), [topSellers]);
 
   const people = /^\d+$/.test(splitPeople.trim()) ? Number(splitPeople) : Number.NaN;
   const splitResult = splitEnabled ? splitBill(total, people) : { shares: [] as number[] };
@@ -147,6 +156,7 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
         });
         if (result?.error) {
           setError(result.error);
+          toast.error(result.error);
           tokenRef.current = "";
           submittingRef.current = false;
         }
@@ -157,10 +167,14 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
           e && typeof e === "object" && "digest" in e ? String((e as { digest?: unknown }).digest) : ""
         }`;
         if (info.includes("NEXT_REDIRECT")) {
-          if (info.includes("status=created")) resetFormAfterSuccess();
+          if (info.includes("status=created")) {
+            toast.success("سفارش با موفقیت ثبت شد.");
+            resetFormAfterSuccess();
+          }
           return;
         }
         setError("ثبت سفارش ناموفق بود؛ دوباره تلاش کنید.");
+        toast.error("ثبت سفارش ناموفق بود؛ دوباره تلاش کنید.");
         tokenRef.current = "";
         submittingRef.current = false;
       }
@@ -191,230 +205,256 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
     submittingRef.current = false;
   };
 
-  const cartPanel: ReactNode = (
-    <div className="flex max-h-[78vh] flex-col gap-3 overflow-y-auto lg:max-h-[calc(100vh-9rem)]">
-      <div className="space-y-1.5">
-        {cart.length === 0 ? <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted">برای شروع، روی دکمه محصولات کلیک کنید.</p> : null}
-        {cart.map((line) => {
-          const p = productMap.get(line.product_id);
-          const unit = lineUnitPrice(line);
-          const editing = editingKey === line.key;
-          return (
-            <div key={line.key} className="rounded-lg border border-border bg-background p-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{p?.name ?? "محصول"}</p>
-                  <p className="text-[11px] text-muted">{formatToman(unit)} × {formatNumber(line.quantity)} = {formatToman(unit * line.quantity)}</p>
+  /**
+   * محتوای سبد — هم‌زمان در کارت چسبان دسکتاپ و شیت موبایل رندر می‌شود؛
+   * `surface` برای یکتا ماندن شناسهٔ کنترل‌ها (Checkbox/Label) است.
+   */
+  const renderCartContent = (surface: "desktop" | "mobile") => {
+    const domId = (id: string) => `${surface}-${id}`;
+    return (
+      <div className="flex max-h-[78vh] flex-col gap-3 overflow-y-auto lg:max-h-[calc(100vh-9rem)]">
+        <div className="space-y-1.5">
+          {cart.length === 0 ? <p className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-muted">برای شروع، روی دکمه محصولات کلیک کنید.</p> : null}
+          {cart.map((line) => {
+            const p = productMap.get(line.product_id);
+            const unit = lineUnitPrice(line);
+            const editing = editingKey === line.key;
+            return (
+              <div key={line.key} className="rounded-lg border border-border bg-background p-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{p?.name ?? "محصول"}</p>
+                    <p className="text-[11px] text-muted">{formatToman(unit)} × {formatNumber(line.quantity)} = {formatToman(unit * line.quantity)}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <QtyStepper
+                      onDecrement={() => changeQty(line.key, -1)}
+                      onIncrement={() => changeQty(line.key, 1)}
+                    >
+                      {formatNumber(line.quantity)}
+                    </QtyStepper>
+                    <Button type="button" variant="outline" size="xs" aria-label="ویرایش و افزودنی‌ها" onClick={() => setEditingKey(editing ? null : line.key)}>
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button type="button" variant="outline" size="xs" aria-label="حذف" onClick={() => removeLine(line.key)}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <button type="button" aria-label="کاهش تعداد" onClick={() => changeQty(line.key, -1)} className="rounded-md border border-border bg-surface p-1.5 text-muted hover:text-foreground"><Minus className="h-3.5 w-3.5" /></button>
-                  <span className="w-6 text-center text-sm font-semibold">{formatNumber(line.quantity)}</span>
-                  <button type="button" aria-label="افزایش تعداد" onClick={() => changeQty(line.key, 1)} className="rounded-md border border-border bg-surface p-1.5 text-muted hover:text-foreground"><Plus className="h-3.5 w-3.5" /></button>
-                  <button type="button" aria-label="ویرایش و افزودنی‌ها" onClick={() => setEditingKey(editing ? null : line.key)} className={btnTiny}><Pencil className="h-3.5 w-3.5" /></button>
-                  <button type="button" aria-label="حذف" onClick={() => removeLine(line.key)} className={btnTiny}><Trash2 className="h-3.5 w-3.5" /></button>
-                </div>
+                {editing ? (
+                  <div className="mt-2 space-y-2 border-t border-border pt-2">
+                    {(p?.options ?? []).length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {(p?.options ?? []).map((o) => (
+                          <div key={o.id} className="flex items-center gap-1.5">
+                            <Checkbox
+                              id={domId(`${line.key}-${o.id}`)}
+                              checked={line.modifiers.includes(o.id)}
+                              onCheckedChange={(checked) => updateLine(line.key, {
+                                modifiers: checked === true
+                                  ? [...line.modifiers, o.id]
+                                  : line.modifiers.filter((x) => x !== o.id),
+                              })}
+                            />
+                            <Label htmlFor={domId(`${line.key}-${o.id}`)} className="text-[11px] font-normal text-muted">
+                              {o.name}{Number(o.price_delta) > 0 ? ` (+${formatNumber(o.price_delta)})` : ""}
+                            </Label>
+                          </div>
+                        ))}
+                      </div>
+                    ) : <p className="text-[11px] text-muted">این محصول افزودنی ندارد.</p>}
+                    <Input value={line.note} onChange={(e) => updateLine(line.key, { note: e.target.value })} placeholder="یادداشت این قلم (مثلاً کم شیر)" />
+                  </div>
+                ) : null}
               </div>
-              {editing ? (
-                <div className="mt-2 space-y-2 border-t border-border pt-2">
-                  {(p?.options ?? []).length > 0 ? (
-                    <div className="flex flex-wrap gap-2">
-                      {(p?.options ?? []).map((o) => (
-                        <label key={o.id} className="flex items-center gap-1 text-[11px]">
-                          <input type="checkbox" checked={line.modifiers.includes(o.id)} onChange={(e) => updateLine(line.key, { modifiers: e.target.checked ? [...line.modifiers, o.id] : line.modifiers.filter((x) => x !== o.id) })} className="accent-[var(--color-primary)]" />
-                          {o.name}{Number(o.price_delta) > 0 ? ` (+${formatNumber(o.price_delta)})` : ""}
-                        </label>
-                      ))}
-                    </div>
-                  ) : <p className="text-[11px] text-muted">این محصول افزودنی ندارد.</p>}
-                  <input value={line.note} onChange={(e) => updateLine(line.key, { note: e.target.value })} placeholder="یادداشت این قلم (مثلاً کم شیر)" className={inputCls} />
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
 
-      <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
-        <div className="flex items-center justify-between">
-          <span className="font-semibold">تخفیف</span>
-          <div className="flex gap-1">
-            <button type="button" onClick={() => { if (discountMode !== "amount") { setDiscountMode("amount"); setDiscountValue(""); } }} className={`rounded-md border px-2 py-1 text-[11px] ${discountMode === "amount" ? "border-primary bg-primary-soft text-primary" : "border-border bg-surface text-muted"}`}>تخفیف مبلغی</button>
-            <button type="button" onClick={() => { if (discountMode !== "percent") { setDiscountMode("percent"); setDiscountValue(""); } }} className={`rounded-md border px-2 py-1 text-[11px] ${discountMode === "percent" ? "border-primary bg-primary-soft text-primary" : "border-border bg-surface text-muted"}`}>تخفیف درصدی</button>
+        <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-semibold">تخفیف</span>
+            <ChipGroup
+              size="sm"
+              ariaLabel="حالت تخفیف"
+              value={discountMode}
+              onValueChange={(mode) => { if (mode !== discountMode) { setDiscountMode(mode); setDiscountValue(""); } }}
+              options={[
+                { value: "amount", label: "تخفیف مبلغی" },
+                { value: "percent", label: "تخفیف درصدی" },
+              ]}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <label>
+              <span className="mb-1 block font-medium">{discountMode === "percent" ? "درصد تخفیف (۰ تا ۱۰۰)" : "مبلغ تخفیف (تومان)"}</span>
+              <Input dir="ltr" inputMode="decimal" value={discountValue} onChange={(e) => setDiscountValue(e.target.value)} placeholder="۰" />
+            </label>
+            <label><span className="mb-1 block font-medium">دلیل تخفیف (اختیاری)</span><Input value={discountReason} onChange={(e) => setDiscountReason(e.target.value)} /></label>
+          </div>
+          {discountCalc.error ? <p className="text-[11px] text-danger">{discountCalc.error}</p> : null}
+          <div className="space-y-1 border-t border-border pt-2">
+            <div className="flex justify-between"><span>جمع اقلام</span><span>{formatToman(subtotal)}</span></div>
+            <div className="flex justify-between"><span>مبلغ تخفیف</span><span className="text-danger">{formatToman(discountNum)}</span></div>
+            <div className="flex justify-between text-sm font-semibold"><span>مبلغ نهایی</span><span>{formatToman(total)}</span></div>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <label>
-            <span className="mb-1 block font-medium">{discountMode === "percent" ? "درصد تخفیف (۰ تا ۱۰۰)" : "مبلغ تخفیف (تومان)"}</span>
-            <input dir="ltr" inputMode="decimal" value={discountValue} onChange={(e) => setDiscountValue(e.target.value)} placeholder="۰" className={inputCls} />
-          </label>
-          <label><span className="mb-1 block font-medium">دلیل تخفیف (اختیاری)</span><input value={discountReason} onChange={(e) => setDiscountReason(e.target.value)} className={inputCls} /></label>
-        </div>
-        {discountCalc.error ? <p className="text-[11px] text-danger">{discountCalc.error}</p> : null}
-        <div className="space-y-1 border-t border-border pt-2">
-          <div className="flex justify-between"><span>جمع اقلام</span><span>{formatToman(subtotal)}</span></div>
-          <div className="flex justify-between"><span>مبلغ تخفیف</span><span className="text-danger">{formatToman(discountNum)}</span></div>
-          <div className="flex justify-between text-sm font-semibold"><span>مبلغ نهایی</span><span>{formatToman(total)}</span></div>
-        </div>
-      </div>
 
-      <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
-        <label className="flex items-center gap-2 font-semibold">
-          <input type="checkbox" checked={splitEnabled} onChange={(e) => setSplitEnabled(e.target.checked)} className="accent-[var(--color-primary)]" />
-          تقسیم دنگی صورت‌حساب
-        </label>
-        {splitEnabled ? (
-          <div className="space-y-2">
-            <div className="flex items-end gap-2">
-              <label className="text-[11px]"><span className="mb-1 block">تعداد نفرات</span>
-                <input dir="ltr" inputMode="numeric" value={splitPeople} onChange={(e) => setSplitPeople(e.target.value)} className={`${inputCls} w-24`} />
-              </label>
-              <button type="button" onClick={copyShares} disabled={splitResult.shares.length === 0} className={btnTiny}><Copy className="h-3.5 w-3.5" />{copied ? "کپی شد" : "کپی سهم‌ها"}</button>
-            </div>
-            {splitResult.error ? <p className="text-[11px] text-danger">{splitResult.error}</p> : (
-              <ul className="grid max-h-32 grid-cols-2 gap-1 overflow-y-auto text-[11px]">
-                {splitResult.shares.map((share, i) => (
-                  <li key={i} className="flex justify-between rounded border border-border bg-surface px-2 py-1"><span>نفر {formatNumber(i + 1)}</span><span>{formatToman(share)}</span></li>
-                ))}
-              </ul>
-            )}
-            <p className="text-[10px] text-muted">این بخش فقط برای محاسبه سهم هر نفر است و سفارش یا پرداخت جداگانه‌ای ایجاد نمی‌کند.</p>
+        <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
+          <div className="flex items-center gap-2">
+            <Checkbox id={domId("split-bill")} checked={splitEnabled} onCheckedChange={(checked) => setSplitEnabled(checked === true)} />
+            <Label htmlFor={domId("split-bill")} className="text-xs font-semibold">
+              تقسیم دنگی صورت‌حساب
+            </Label>
           </div>
-        ) : null}
-      </div>
-
-      <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
-        <p className="font-semibold">روش پرداخت</p>
-        <div className="grid grid-cols-2 gap-1.5">
-          {([["cash", "نقدی"], ["card", "کارت‌خوان"], ["transfer", "کارت به کارت"], ["split", "ترکیبی"]] as const).map(([mode, label]) => (
-            <button key={mode} type="button" onClick={() => setPayMode(mode)} className={`rounded-lg border px-2 py-2 text-xs font-medium ${payMode === mode ? "border-primary bg-primary-soft text-primary" : "border-border bg-surface text-muted hover:text-foreground"}`}>{label}</button>
-          ))}
-        </div>
-        {payMode === null ? (
-          <p className="text-[11px] font-medium text-warning">روش پرداخت را انتخاب کنید.</p>
-        ) : payMode === "split" ? (
-          <div className="space-y-1.5">
-            {methods.map((m) => (
-              <div key={m.id} className="grid grid-cols-[1fr_1.2fr] items-center gap-2">
-                <span>{m.name}</span>
-                <input aria-label={`مبلغ ${m.name}`} dir="ltr" inputMode="decimal" placeholder="۰" value={splitAmounts[m.id] ?? ""} onChange={(e) => setSplitAmounts((cur) => ({ ...cur, [m.id]: e.target.value }))} className={inputCls} />
+          {splitEnabled ? (
+            <div className="space-y-2">
+              <div className="flex items-end gap-2">
+                <label className="text-[11px]"><span className="mb-1 block">تعداد نفرات</span>
+                  <Input dir="ltr" inputMode="numeric" value={splitPeople} onChange={(e) => setSplitPeople(e.target.value)} className="w-24" />
+                </label>
+                <Button type="button" variant="outline" size="xs" onClick={copyShares} disabled={splitResult.shares.length === 0}>
+                  <Copy className="h-3.5 w-3.5" />{copied ? "کپی شد" : "کپی سهم‌ها"}
+                </Button>
               </div>
-            ))}
-            <p className={`text-[11px] ${Math.abs(remaining) < 0.001 ? "text-success" : "text-warning"}`}>مانده: {formatToman(remaining)}</p>
-          </div>
-        ) : (
-          <p className="text-[11px] text-muted">
-            {payMode === "cash" ? `پرداخت کامل نقدی: ${formatToman(total)}`
-              : payMode === "transfer" ? `پرداخت کامل کارت به کارت: ${formatToman(total)}`
-              : `پرداخت کامل با کارت‌خوان: ${formatToman(total)}`}
-          </p>
-        )}
+              {splitResult.error ? <p className="text-[11px] text-danger">{splitResult.error}</p> : (
+                <ul className="grid max-h-32 grid-cols-2 gap-1 overflow-y-auto text-[11px]">
+                  {splitResult.shares.map((share, i) => (
+                    <li key={i} className="flex justify-between rounded border border-border bg-surface px-2 py-1"><span>نفر {formatNumber(i + 1)}</span><span>{formatToman(share)}</span></li>
+                  ))}
+                </ul>
+              )}
+              <p className="text-[10px] text-muted">این بخش فقط برای محاسبه سهم هر نفر است و سفارش یا پرداخت جداگانه‌ای ایجاد نمی‌کند.</p>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
+          <p className="font-semibold">روش پرداخت</p>
+          <ChipGroup
+            size="lg"
+            className="grid grid-cols-2 gap-1.5"
+            ariaLabel="روش پرداخت"
+            value={payMode}
+            onValueChange={(mode) => setPayMode(mode)}
+            options={([["cash", "نقدی"], ["card", "کارت‌خوان"], ["transfer", "کارت به کارت"], ["split", "ترکیبی"]] as const).map(([mode, label]) => ({ value: mode, label }))}
+          />
+          {payMode === null ? (
+            <p className="text-[11px] font-medium text-warning">روش پرداخت را انتخاب کنید.</p>
+          ) : payMode === "split" ? (
+            <div className="space-y-1.5">
+              {methods.map((m) => (
+                <div key={m.id} className="grid grid-cols-[1fr_1.2fr] items-center gap-2">
+                  <span>{m.name}</span>
+                  <Input aria-label={`مبلغ ${m.name}`} dir="ltr" inputMode="decimal" placeholder="۰" value={splitAmounts[m.id] ?? ""} onChange={(e) => setSplitAmounts((cur) => ({ ...cur, [m.id]: e.target.value }))} />
+                </div>
+              ))}
+              <p className={`text-[11px] ${Math.abs(remaining) < 0.001 ? "text-success" : "text-warning"}`}>مانده: {formatToman(remaining)}</p>
+            </div>
+          ) : (
+            <p className="text-[11px] text-muted">
+              {payMode === "cash" ? `پرداخت کامل نقدی: ${formatToman(total)}`
+                : payMode === "transfer" ? `پرداخت کامل کارت به کارت: ${formatToman(total)}`
+                : `پرداخت کامل با کارت‌خوان: ${formatToman(total)}`}
+            </p>
+          )}
+        </div>
+
+        <FormError message={error} />
+
+        <Button
+          type="button"
+          size="lg"
+          className="sticky bottom-0 h-11 w-full"
+          onClick={handleSubmit}
+          disabled={pending || cart.length === 0}
+        >
+          <ShoppingCart className="h-4 w-4" />{pending ? "در حال ثبت سفارش…" : "تأیید پرداخت و ثبت سفارش"}
+        </Button>
       </div>
-
-      {error ? <p role="alert" className="rounded-lg border border-danger/20 bg-danger-soft px-3 py-2 text-xs text-danger">{error}</p> : null}
-
-      <button type="button" onClick={handleSubmit} disabled={pending || cart.length === 0} className="sticky bottom-0 flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-fg hover:bg-primary-hover disabled:opacity-50">
-        <ShoppingCart className="h-4 w-4" />{pending ? "در حال ثبت سفارش…" : "تأیید پرداخت و ثبت سفارش"}
-      </button>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
       <div className="space-y-3">
-        <div className="flex flex-wrap gap-2">
-          <select value={type} onChange={(e) => setType(e.target.value as "dine_in" | "takeaway")} className={`${inputCls} w-auto`} aria-label="نوع سفارش">
-            <option value="dine_in">حضوری (میز)</option>
-            <option value="takeaway">بیرون‌بر</option>
-          </select>
-          {type === "dine_in" ? (
-            <select value={tableNo} onChange={(e) => setTableNo(e.target.value)} className={`${inputCls} w-auto`} aria-label="شماره میز">
-              <option value="">انتخاب میز</option>
-              {tables.map((t) => <option key={t} value={t}>میز {t}</option>)}
-            </select>
-          ) : null}
-          <div className="min-w-[168px]">
+        <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,220px)_minmax(0,176px)_1fr]">
+          <div>
+            {/* نوع سفارش و میز در یک سلکت: بیرون‌بر یا حضوری روی یک میز */}
+            <NativeSelect
+              aria-label="نوع سفارش"
+              value={type === "takeaway" ? "takeaway" : tableNo ? `dine:${tableNo}` : ""}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === "takeaway") {
+                  setType("takeaway");
+                  setTableNo("");
+                } else if (v.startsWith("dine:")) {
+                  setType("dine_in");
+                  setTableNo(v.slice("dine:".length));
+                } else {
+                  setType("dine_in");
+                  setTableNo("");
+                }
+              }}
+            >
+              <option value="">حضوری — انتخاب میز</option>
+              <option value="takeaway">بیرون‌بر</option>
+              {tables.map((t) => (
+                <option key={t} value={`dine:${t}`}>میز {t}</option>
+              ))}
+            </NativeSelect>
+          </div>
+          <div>
             <JalaliDateInput
               key={placedDateKey}
               name="placedDate"
               defaultValue={placedDateKey}
-              label="تاریخ سفارش"
+              ariaLabel="تاریخ سفارش"
               onKeyChange={(key) => {
                 if (key) setPlacedDateKey(key);
               }}
             />
           </div>
-          <div className="relative min-w-[160px] flex-1">
+          <div className="relative">
             <Search className="pointer-events-none absolute end-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی محصول…" className={`${inputCls} pe-8`} />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="جستجوی محصول…" className="pe-8" />
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
-          <button type="button" onClick={() => setCategoryId("all")} className={`rounded-full border px-3 py-1.5 text-xs ${categoryId === "all" ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-muted hover:text-foreground"}`}>همه محصولات</button>
-          <button type="button" onClick={() => setCategoryId("top")} className={`rounded-full border px-3 py-1.5 text-xs ${categoryId === "top" ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-muted hover:text-foreground"}`}>پرفروش‌ها</button>
-          {categories.map((c) => (
-            <button key={c.id} type="button" onClick={() => setCategoryId(c.id)} className={`rounded-full border px-3 py-1.5 text-xs ${categoryId === c.id ? "border-primary bg-primary text-primary-fg" : "border-border bg-surface text-muted hover:text-foreground"}`}>{c.name}</button>
-          ))}
-        </div>
+        <CategoryChips
+          ariaLabel="دسته‌بندی محصولات"
+          value={categoryId}
+          onValueChange={(value) => setCategoryId(value)}
+          options={[
+            { value: "all", label: "همه محصولات" },
+            { value: "top", label: "پرفروش‌ها" },
+            ...categories.map((c) => ({ value: c.id, label: c.name })),
+          ]}
+        />
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
-          {visibleProducts.map((p) => {
-            const selectedQtyValue = selectedQty.get(p.id) ?? 0;
-            const selected = selectedQtyValue > 0;
-            return (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => addProduct(p.id)}
-                className={`relative flex min-h-[70px] flex-col items-start justify-between gap-1 rounded-xl border p-3 text-start shadow-card transition-colors active:scale-[0.99] ${selected ? "border-primary bg-primary-soft ring-1 ring-primary/40" : "border-border bg-surface hover:border-primary hover:bg-primary-soft"}`}
-              >
-                {selected ? (
-                  <span className="absolute top-1.5 end-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold leading-4 text-primary-fg">
-                    {formatNumber(selectedQtyValue)}
-                  </span>
-                ) : null}
-                <span className="line-clamp-2 pe-9 text-sm font-semibold text-foreground">{p.name}</span>
-                <span className="flex w-full items-center justify-between gap-1 text-xs font-medium text-primary">
-                  <span>{formatToman(p.price)}</span>
-                  {categoryId === "top" && topQty.get(p.id) ? <span className="text-[10px] font-normal text-muted">{formatNumber(topQty.get(p.id) ?? 0)} فروش</span> : null}
-                </span>
-              </button>
-            );
-          })}
-          {visibleProducts.length === 0 ? (
-            <p className="col-span-full rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted">
-              {categoryId === "top" && topSellers.length === 0 ? "هنوز فروش کافی برای نمایش پرفروش‌ها ثبت نشده است." : "محصولی یافت نشد."}
-            </p>
-          ) : null}
-        </div>
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="یادداشت کلی سفارش (اختیاری)" rows={2} className={inputCls} />
+        <ProductGrid
+          items={visibleProducts}
+          selectedQty={selectedQty}
+          selectedLabel={(_product, qty) => formatNumber(qty)}
+          onSelect={(p) => addProduct(p.id)}
+          emptyMessage={categoryId === "top" && topSellers.length === 0 ? "هنوز فروش کافی برای نمایش پرفروش‌ها ثبت نشده است." : "محصولی یافت نشد."}
+          footer={(p) => (
+            <span className="text-xs font-medium text-primary">{formatToman(p.price)}</span>
+          )}
+        />
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="یادداشت کلی سفارش (اختیاری)" rows={2} />
       </div>
 
-      {cart.length === 0 ? null : (
-        <aside className="hidden lg:block">
-          <div className="sticky top-4 rounded-xl border border-border bg-surface p-3 shadow-card">
-            <h3 className="mb-2 flex items-center justify-between text-sm font-bold"><span>سبد سفارش</span><span className="text-xs font-normal text-muted">{formatNumber(cartCount)} قلم · {formatToman(total)}</span></h3>
-            {cartPanel}
-          </div>
-        </aside>
-      )}
-
-      <div className="fixed inset-x-0 bottom-16 z-30 px-3 lg:hidden">
-        {mobileCartOpen && cart.length > 0 ? (
-          <div className="max-h-[72vh] overflow-y-auto rounded-t-2xl border border-border bg-surface p-3 shadow-2xl">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-bold">سبد سفارش ({formatNumber(cartCount)})</h3>
-              <button type="button" onClick={() => setMobileCartOpen(false)} className={btnTiny}>بستن <ChevronDown className="h-3.5 w-3.5" /></button>
-            </div>
-            {cartPanel}
-          </div>
-        ) : cart.length > 0 ? (
-          <button type="button" onClick={() => setMobileCartOpen(true)} className="flex w-full items-center justify-between rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-fg shadow-xl">
-            <span className="flex items-center gap-2"><ShoppingCart className="h-4 w-4" />سبد سفارش ({formatNumber(cartCount)})</span>
-            <span className="flex items-center gap-2">{formatToman(total)} <ChevronUp className="h-4 w-4" /></span>
-          </button>
-        ) : null}
-      </div>
+      <CartPanel
+        open={mobileCartOpen}
+        onOpenChange={setMobileCartOpen}
+        title="سبد سفارش"
+        count={cartCount}
+        total={total}
+      >
+        {(surface) => renderCartContent(surface)}
+      </CartPanel>
     </div>
   );
 }

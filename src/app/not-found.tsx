@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SearchX } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 export default function NotFound() {
   return (
@@ -17,12 +18,9 @@ export default function NotFound() {
           برنامه است، به داشبورد برگردید.
         </p>
       </div>
-      <Link
-        href="/"
-        className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-fg hover:bg-primary-hover"
-      >
-        بازگشت به داشبورد
-      </Link>
+      <Button asChild size="lg">
+        <Link href="/">بازگشت به داشبورد</Link>
+      </Button>
     </main>
   );
 }
