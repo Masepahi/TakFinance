@@ -3,6 +3,9 @@ import localFont from "next/font/local";
 import { APP_NAME } from "@/lib/env";
 import "./globals.css";
 import { cn } from "@/lib/utils";
+import { DirectionProvider } from "@/components/ui/direction";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
 
 /**
  * فونت وزیرمتن — به‌صورت محلی (self-host) بارگذاری می‌شود.
@@ -45,7 +48,12 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="fa" dir="rtl" className={cn("h-full", vazirmatn.variable, "font-sans")}>
-      <body className="min-h-full flex flex-col antialiased">{children}</body>
+      <body className="min-h-full flex flex-col antialiased">
+        <DirectionProvider dir="rtl" direction="rtl">
+          <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
+          <Toaster position="top-center" richColors />
+        </DirectionProvider>
+      </body>
     </html>
   );
 }
