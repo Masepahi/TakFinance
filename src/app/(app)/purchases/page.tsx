@@ -8,6 +8,7 @@ import { requireStaffOrAdminPage } from "@/lib/auth/guards";
 import { tehranTodayKey } from "@/lib/date/range";
 import { formatJalali } from "@/lib/date/jalali";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
+import { isUuid } from "@/lib/format/parse";
 import { getAdminClient } from "@/lib/supabase/admin";
 import { getServerClient } from "@/lib/supabase/server";
 import type { BaseUnit } from "@/lib/purchases/convert";
@@ -16,18 +17,26 @@ import { PurchaseRowActions, ReturnableItemRow, ReturnedItemRow } from "./purcha
 
 export const metadata = { title: "خرید" };
 
-export default function PurchasesPage() {
+export default function PurchasesPage({ searchParams }: PageProps<"/purchases">) {
   return (
     <>
       <PageHeader title="خرید" />
       <Suspense fallback={<SuspenseLoader />}>
-        <Content />
+        <Content searchParams={searchParams} />
       </Suspense>
     </>
   );
 }
 
-async function Content() {
+async function Content({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  // پشتیبانی از لینک «خرید این ماده» از صفحه انبار: ?add=<ingredientId>
+  const params = await searchParams;
+  const addRaw = typeof params.add === "string" ? params.add : undefined;
+  const presetIngredientId = addRaw && isUuid(addRaw) ? addRaw : undefined;
   const user = await requireStaffOrAdminPage();
   const isAdmin = user.role === "admin";
   const db = isAdmin ? getAdminClient() : await getServerClient();
@@ -100,6 +109,7 @@ async function Content() {
               paymentMethods={methods.map((m) => ({ id: m.id, name: m.name }))}
               packSizesByIngredient={packMap}
               today={tehranTodayKey()}
+              presetIngredientId={presetIngredientId}
             />
           )}
         </CardBody>

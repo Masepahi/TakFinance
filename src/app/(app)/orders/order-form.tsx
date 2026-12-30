@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState, useTransition } from "react";
-import { Copy, Pencil, Search, ShoppingCart, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, Pencil, Search, ShoppingCart, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -50,7 +50,10 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
   const [discountReason, setDiscountReason] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
   const [editingKey, setEditingKey] = useState<string | null>(null);
-  const [payMode, setPayMode] = useState<"cash" | "card" | "transfer" | "split" | null>(null);
+  /** روش پرداخت پیش‌فرض «کارت‌خوان» — پرتکرارترین عملیات بدون انتخاب تکراری انجام می‌شود. */
+  const [payMode, setPayMode] = useState<"cash" | "card" | "transfer" | "split">("card");
+  /** بخش «گزینه‌های بیشتر» سبد (تخفیف، دنگی، تاریخ، یادداشت) — پیش‌فرض بسته */
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [splitAmounts, setSplitAmounts] = useState<Record<string, string>>({});
   const [splitEnabled, setSplitEnabled] = useState(false);
   const [splitPeople, setSplitPeople] = useState("2");
@@ -133,13 +136,9 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
     if (type === "dine_in" && !tableNo) { setError("برای سفارش حضوری، میز را انتخاب کنید."); return; }
     if (placedDateKey > today) { setError("تاریخ سفارش نمی‌تواند برای آینده باشد."); return; }
     if (discountCalc.error) { setError(discountCalc.error); return; }
-    // روش پرداخت نباید از قبل انتخاب شده باشد؛ عدم انتخاب = خطا
-    if (total > 0 && !payMode) { setError("روش پرداخت را انتخاب کنید."); return; }
-    const plan = payMode
-      ? resolvePayments({ mode: payMode, total, methods, splitAmounts })
-      : { payments: [] as Array<{ method_id: string; amount: number }>, error: undefined as string | undefined };
+    const plan = resolvePayments({ mode: payMode, total, methods, splitAmounts });
     if (plan.error) { setError(plan.error); return; }
-    if (total > 0 && plan.payments.length === 0) { setError("روش پرداخت را انتخاب کنید."); return; }
+    if (total > 0 && plan.payments.length === 0) { setError("روش پرداخت در دسترس نیست؛ از مدیر بخواهید روش‌های پرداخت را در تنظیمات بررسی کند."); return; }
 
     if (!tokenRef.current) tokenRef.current = crypto.randomUUID();
     const token = tokenRef.current;
@@ -159,20 +158,12 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
           toast.error(result.error);
           tokenRef.current = "";
           submittingRef.current = false;
-        }
-      } catch (e) {
-        // هدایت موفق (redirect) = ثبت سفارش انجام شده؛ سبد به حالت اول برمی‌گردد
-        // تا سفارش بعدی اشتباً با همان سبد/توکن ثبت نشود.
-        const info = `${e instanceof Error ? e.message : ""} ${
-          e && typeof e === "object" && "digest" in e ? String((e as { digest?: unknown }).digest) : ""
-        }`;
-        if (info.includes("NEXT_REDIRECT")) {
-          if (info.includes("status=created")) {
-            toast.success("سفارش با موفقیت ثبت شد.");
-            resetFormAfterSuccess();
-          }
           return;
         }
+        // موفقیت: اکشن پاسخ مستقیم می‌دهد (بدون redirect) — سبد ریست می‌شود
+        toast.success(result?.success ?? "سفارش با موفقیت ثبت شد.");
+        resetFormAfterSuccess();
+      } catch {
         setError("ثبت سفارش ناموفق بود؛ دوباره تلاش کنید.");
         toast.error("ثبت سفارش ناموفق بود؛ دوباره تلاش کنید.");
         tokenRef.current = "";
@@ -194,7 +185,8 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
     setDiscountMode("amount");
     setDiscountValue("");
     setDiscountReason("");
-    setPayMode(null);
+    setPayMode("card");
+    setAdvancedOpen(false);
     setSplitAmounts({});
     setSplitEnabled(false);
     setSplitPeople("2");
@@ -271,63 +263,103 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
           })}
         </div>
 
-        <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
+        {/* خلاصهٔ مبلغ — همیشه نمایان؛ دکمهٔ «گزینه‌های بیشتر» تخفیف/دنگی/تاریخ/یادداشت را باز می‌کند */}
+        <div className="space-y-1.5 rounded-lg border border-border bg-background p-3 text-xs">
           <div className="flex items-center justify-between">
-            <span className="font-semibold">تخفیف</span>
-            <ChipGroup
-              size="sm"
-              ariaLabel="حالت تخفیف"
-              value={discountMode}
-              onValueChange={(mode) => { if (mode !== discountMode) { setDiscountMode(mode); setDiscountValue(""); } }}
-              options={[
-                { value: "amount", label: "تخفیف مبلغی" },
-                { value: "percent", label: "تخفیف درصدی" },
-              ]}
-            />
+            <span className="font-semibold">جمع سفارش</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              aria-expanded={advancedOpen}
+              onClick={() => setAdvancedOpen((v) => !v)}
+            >
+              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${advancedOpen ? "rotate-180" : ""}`} />
+              {advancedOpen ? "بستن گزینه‌ها" : "گزینه‌های بیشتر"}
+            </Button>
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <label>
-              <span className="mb-1 block font-medium">{discountMode === "percent" ? "درصد تخفیف (۰ تا ۱۰۰)" : "مبلغ تخفیف (تومان)"}</span>
-              <Input dir="ltr" inputMode="decimal" value={discountValue} onChange={(e) => setDiscountValue(e.target.value)} placeholder="۰" />
-            </label>
-            <label><span className="mb-1 block font-medium">دلیل تخفیف (اختیاری)</span><Input value={discountReason} onChange={(e) => setDiscountReason(e.target.value)} /></label>
-          </div>
-          {discountCalc.error ? <p className="text-[11px] text-danger">{discountCalc.error}</p> : null}
-          <div className="space-y-1 border-t border-border pt-2">
+          <div className="space-y-1">
             <div className="flex justify-between"><span>جمع اقلام</span><span>{formatToman(subtotal)}</span></div>
-            <div className="flex justify-between"><span>مبلغ تخفیف</span><span className="text-danger">{formatToman(discountNum)}</span></div>
+            {discountNum > 0 ? (
+              <div className="flex justify-between"><span>مبلغ تخفیف</span><span className="text-danger">{formatToman(discountNum)}</span></div>
+            ) : null}
             <div className="flex justify-between text-sm font-semibold"><span>مبلغ نهایی</span><span>{formatToman(total)}</span></div>
           </div>
         </div>
 
-        <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
-          <div className="flex items-center gap-2">
-            <Checkbox id={domId("split-bill")} checked={splitEnabled} onCheckedChange={(checked) => setSplitEnabled(checked === true)} />
-            <Label htmlFor={domId("split-bill")} className="text-xs font-semibold">
-              تقسیم دنگی صورت‌حساب
-            </Label>
-          </div>
-          {splitEnabled ? (
-            <div className="space-y-2">
-              <div className="flex items-end gap-2">
-                <label className="text-[11px]"><span className="mb-1 block">تعداد نفرات</span>
-                  <Input dir="ltr" inputMode="numeric" value={splitPeople} onChange={(e) => setSplitPeople(e.target.value)} className="w-24" />
-                </label>
-                <Button type="button" variant="outline" size="xs" onClick={copyShares} disabled={splitResult.shares.length === 0}>
-                  <Copy className="h-3.5 w-3.5" />{copied ? "کپی شد" : "کپی سهم‌ها"}
-                </Button>
+        {advancedOpen ? (
+          <div className="space-y-3">
+            {/* تخفیف — گزینهٔ پیشرفته */}
+            <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold">تخفیف</span>
+                <ChipGroup
+                  size="sm"
+                  ariaLabel="حالت تخفیف"
+                  value={discountMode}
+                  onValueChange={(mode) => { if (mode !== discountMode) { setDiscountMode(mode); setDiscountValue(""); } }}
+                  options={[
+                    { value: "amount", label: "تخفیف مبلغی" },
+                    { value: "percent", label: "تخفیف درصدی" },
+                  ]}
+                />
               </div>
-              {splitResult.error ? <p className="text-[11px] text-danger">{splitResult.error}</p> : (
-                <ul className="grid max-h-32 grid-cols-2 gap-1 overflow-y-auto text-[11px]">
-                  {splitResult.shares.map((share, i) => (
-                    <li key={i} className="flex justify-between rounded border border-border bg-surface px-2 py-1"><span>نفر {formatNumber(i + 1)}</span><span>{formatToman(share)}</span></li>
-                  ))}
-                </ul>
-              )}
-              <p className="text-[10px] text-muted">این بخش فقط برای محاسبه سهم هر نفر است و سفارش یا پرداخت جداگانه‌ای ایجاد نمی‌کند.</p>
+              <div className="grid grid-cols-2 gap-2">
+                <label>
+                  <span className="mb-1 block font-medium">{discountMode === "percent" ? "درصد تخفیف (۰ تا ۱۰۰)" : "مبلغ تخفیف (تومان)"}</span>
+                  <Input dir="ltr" inputMode="decimal" value={discountValue} onChange={(e) => setDiscountValue(e.target.value)} placeholder="۰" />
+                </label>
+                <label><span className="mb-1 block font-medium">دلیل تخفیف (اختیاری)</span><Input value={discountReason} onChange={(e) => setDiscountReason(e.target.value)} /></label>
+              </div>
+              {discountCalc.error ? <p className="text-[11px] text-danger">{discountCalc.error}</p> : null}
             </div>
-          ) : null}
-        </div>
+
+            {/* تقسیم دنگی — گزینهٔ پیشرفته */}
+            <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
+              <div className="flex items-center gap-2">
+                <Checkbox id={domId("split-bill")} checked={splitEnabled} onCheckedChange={(checked) => setSplitEnabled(checked === true)} />
+                <Label htmlFor={domId("split-bill")} className="text-xs font-semibold">
+                  تقسیم دنگی صورت‌حساب
+                </Label>
+              </div>
+              {splitEnabled ? (
+                <div className="space-y-2">
+                  <div className="flex items-end gap-2">
+                    <label className="text-[11px]"><span className="mb-1 block">تعداد نفرات</span>
+                      <Input dir="ltr" inputMode="numeric" value={splitPeople} onChange={(e) => setSplitPeople(e.target.value)} className="w-24" />
+                    </label>
+                    <Button type="button" variant="outline" size="xs" onClick={copyShares} disabled={splitResult.shares.length === 0}>
+                      <Copy className="h-3.5 w-3.5" />{copied ? "کپی شد" : "کپی سهم‌ها"}
+                    </Button>
+                  </div>
+                  {splitResult.error ? <p className="text-[11px] text-danger">{splitResult.error}</p> : (
+                    <ul className="grid max-h-32 grid-cols-2 gap-1 overflow-y-auto text-[11px]">
+                      {splitResult.shares.map((share, i) => (
+                        <li key={i} className="flex justify-between rounded border border-border bg-surface px-2 py-1"><span>نفر {formatNumber(i + 1)}</span><span>{formatToman(share)}</span></li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="text-[10px] text-muted">این بخش فقط برای محاسبه سهم هر نفر است و سفارش یا پرداخت جداگانه‌ای ایجاد نمی‌کند.</p>
+                </div>
+              ) : null}
+            </div>
+
+            {/* تاریخ و یادداشت سفارش — گزینهٔ پیشرفته */}
+            <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
+              <p className="font-semibold">تاریخ و یادداشت سفارش</p>
+              <JalaliDateInput
+                key={placedDateKey}
+                name="placedDate"
+                defaultValue={placedDateKey}
+                ariaLabel="تاریخ سفارش"
+                onKeyChange={(key) => {
+                  if (key) setPlacedDateKey(key);
+                }}
+              />
+              <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="یادداشت کلی سفارش (اختیاری)" rows={2} />
+            </div>
+          </div>
+        ) : null}
 
         <div className="space-y-2 rounded-lg border border-border bg-background p-3 text-xs">
           <p className="font-semibold">روش پرداخت</p>
@@ -339,9 +371,7 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
             onValueChange={(mode) => setPayMode(mode)}
             options={([["cash", "نقدی"], ["card", "کارت‌خوان"], ["transfer", "کارت به کارت"], ["split", "ترکیبی"]] as const).map(([mode, label]) => ({ value: mode, label }))}
           />
-          {payMode === null ? (
-            <p className="text-[11px] font-medium text-warning">روش پرداخت را انتخاب کنید.</p>
-          ) : payMode === "split" ? (
+          {payMode === "split" ? (
             <div className="space-y-1.5">
               {methods.map((m) => (
                 <div key={m.id} className="grid grid-cols-[1fr_1.2fr] items-center gap-2">
@@ -378,7 +408,7 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
       <div className="space-y-3">
-        <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,220px)_minmax(0,176px)_1fr]">
+        <div className="grid items-end gap-2 sm:grid-cols-[minmax(0,220px)_1fr]">
           <div>
             {/* نوع سفارش و میز در یک سلکت: بیرون‌بر یا حضوری روی یک میز */}
             <NativeSelect
@@ -404,17 +434,6 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
                 <option key={t} value={`dine:${t}`}>میز {t}</option>
               ))}
             </NativeSelect>
-          </div>
-          <div>
-            <JalaliDateInput
-              key={placedDateKey}
-              name="placedDate"
-              defaultValue={placedDateKey}
-              ariaLabel="تاریخ سفارش"
-              onKeyChange={(key) => {
-                if (key) setPlacedDateKey(key);
-              }}
-            />
           </div>
           <div className="relative">
             <Search className="pointer-events-none absolute end-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
@@ -443,7 +462,6 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
             <span className="text-xs font-medium text-primary">{formatToman(p.price)}</span>
           )}
         />
-        <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="یادداشت کلی سفارش (اختیاری)" rows={2} />
       </div>
 
       <CartPanel
@@ -452,6 +470,9 @@ export function OrderForm({ products, categories, methods, tables, topSellers, t
         title="سبد سفارش"
         count={cartCount}
         total={total}
+        onQuickSubmit={handleSubmit}
+        quickSubmitLabel="ثبت با کارت‌خوان"
+        quickSubmitPending={pending}
       >
         {(surface) => renderCartContent(surface)}
       </CartPanel>

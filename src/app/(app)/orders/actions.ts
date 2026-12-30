@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { actionError, actionSuccess, type ActionState } from "@/lib/action-state";
 import { requireAdminAction, requireStaffOrAdminAction } from "@/lib/auth/action-guards";
 import { friendlyError } from "@/lib/errors";
@@ -226,8 +225,9 @@ export async function submitOrderAction(payload: OrderSubmission): Promise<Actio
   revalidatePath("/orders");
   revalidatePath("/inventory");
   revalidatePath("/");
-  // ناوبری واقعی به صفحه سفارش‌ها (فرم پس از خطای NEXT_REDIRECT آن را تشخیص می‌دهد)
-  redirect("/orders?status=created");
+  // بدون redirect: پاسخ مستقیم به فرم برمی‌گردد (فرم toast + ریست سبد انجام می‌دهد)
+  // تا کل صفحه POS بعد از هر سفارش دوباره از سرور رندر نشود.
+  return actionSuccess("سفارش با موفقیت ثبت شد.");
 }
 
 export async function addPaymentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -352,4 +352,51 @@ export async function updateDiscountAction(_prev: ActionState, formData: FormDat
   if (error) return actionError(friendlyError(error.message, "ویرایش تخفیف ناموفق بود."));
   revalidatePath("/orders");
   return actionSuccess(SUCCESS_MESSAGES["discount-updated"]);
+}
+
+/** افزودن قلم به سفارش ثبت‌شده (فقط مدیر) — با کسر موجودی و به‌روزرسانی جمع */
+export async function addOrderItemAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdminAction();
+  const orderId = formText(formData, "orderId", 40);
+  const productId = formText(formData, "productId", 40);
+  const quantity = parseNumberInput(formData.get("quantity"));
+  if (!isUuid(orderId) || !isUuid(productId)) return fail("سفارش یا محصول انتخابی معتبر نیست.");
+  if (!Number.isInteger(quantity) || quantity <= 0 || quantity > 1000) {
+    return fail("تعداد قلم باید عددی بین ۱ تا ۱۰۰۰ باشد.");
+  }
+  const supabase = await getServerClient();
+  const { error } = await supabase.rpc("add_order_item", {
+    p_order_id: orderId,
+    p_product_id: productId,
+    p_quantity: quantity,
+    p_reason: formText(formData, "reason", 200) || "افزودن قلم به سفارش",
+  });
+  if (error) return actionError(friendlyError(error.message, "افزودن قلم به سفارش ناموفق بود."));
+  revalidateOrderPaths();
+  return actionSuccess("قلم به سفارش اضافه شد.");
+}
+
+/** ویرایش روش/مبلغ یک پرداخت ثبت‌شده (فقط مدیر) — با بازمحاسبه وضعیت سفارش */
+export async function updateOrderPaymentAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireAdminAction();
+  const orderId = formText(formData, "orderId", 40);
+  const paymentId = formText(formData, "paymentId", 40);
+  const methodId = formText(formData, "methodId", 40);
+  const amount = parseNumberInput(formData.get("amount"));
+  if (!isUuid(orderId) || !isUuid(paymentId) || !isUuid(methodId)) {
+    return fail("سفارش، پرداخت یا روش پرداخت معتبر نیست.");
+  }
+  if (!Number.isFinite(amount) || amount <= 0) return fail("مبلغ پرداخت نامعتبر است.");
+  const supabase = await getServerClient();
+  const { error } = await supabase.rpc("update_order_payment", {
+    p_order_id: orderId,
+    p_payment_id: paymentId,
+    p_method_id: methodId,
+    p_amount: amount,
+    p_reason: formText(formData, "reason", 200) || "ویرایش پرداخت",
+  });
+  if (error) return actionError(friendlyError(error.message, "ویرایش پرداخت ناموفق بود."));
+  revalidatePath("/orders");
+  revalidatePath("/");
+  return actionSuccess("پرداخت به‌روزرسانی شد.");
 }

@@ -103,7 +103,7 @@ describe("کدهای وابسته — قرارداد رفتاری", () => {
     // لیست سفارش‌ها به صفحه اختصاصی /recent-orders منتقل شده است
     const recentOrders = read("src/app/(app)/recent-orders/page.tsx");
     expect(recentOrders).toContain("order_items(id, order_id, product_name, quantity, unit_price, line_total, note)");
-    expect(recentOrders).toContain("order_payments(order_id, method_id, amount)");
+    expect(recentOrders).toContain("order_payments(id, order_id, method_id, amount)");
     expect(recentOrders).not.toContain('db.from("order_items").select("id, order_id');
     // صفحه سفارش‌ها دیگر لیست سفارش‌ها را نمی‌خواند (فقط صندوق فروش)
     const ordersPage = read("src/app/(app)/orders/page.tsx");

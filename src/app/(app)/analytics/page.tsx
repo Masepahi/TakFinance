@@ -45,12 +45,10 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
       <Card>
         <CardBody>
           {/* فرم فیلتر GET است تا بازه (?from/to) در آدرس بماند و قابل اشتراک باشد */}
-          <form method="get" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            <JalaliDateInput name="from" defaultValue={fromKey} label="از تاریخ" />
-            <JalaliDateInput name="to" defaultValue={safeTo} label="تا تاریخ" />
-            <div className="flex items-end">
-              <SubmitButton size="sm">اعمال بازه</SubmitButton>
-            </div>
+          <form method="get" className="flex flex-wrap items-end gap-2">
+            <JalaliDateInput name="from" defaultValue={fromKey} ariaLabel="از تاریخ" />
+            <JalaliDateInput name="to" defaultValue={safeTo} ariaLabel="تا تاریخ" />
+            <SubmitButton size="sm">اعمال بازه</SubmitButton>
           </form>
           <p className="mt-2 text-[11px] text-muted">تاریخ‌ها شمسی وارد می‌شوند (مثلاً ۱۴۰۵/۰۹/۲۶) و به سرور به شکل میلادی استاندارد ارسال می‌شوند.</p>
         </CardBody>

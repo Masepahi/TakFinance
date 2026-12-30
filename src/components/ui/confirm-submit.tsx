@@ -15,16 +15,13 @@ import {
 import { FormError } from "./form-error";
 import { initialActionState, type ActionState } from "@/lib/action-state";
 
-/** اکشن‌های قدیمی (بدون state) — پاسخ با redirect می‌آید. */
-type LegacyAction = (formData: FormData) => void | Promise<void>;
-/** اکشن‌های جدید (ActionState) — امضای استاندارد همهٔ اکشن‌های فرم. */
-type StateAction = (prev: ActionState, formData: FormData) => Promise<ActionState>;
-
 /**
  * دکمهٔ «حذف/انجام با تأیید» روی AlertDialog — جایگزین تأیید مرورگر.
  *
- * - هم اکشن‌های استاندارد `(prev, formData) => ActionState` و هم اکشن‌های
- *   قدیمی `(formData) => void` را می‌پذیرد (قدیمی‌ها با redirect بسته می‌شوند).
+ * - اکشن با امضای استاندارد `(prev, formData) => Promise<ActionState>` صدا
+ *   زده می‌شود (همهٔ اکشن‌های فرم پروژه همین امضا را دارند). ارسال واقعی از
+ *   طریق useActionState نیست چون دکمهٔ تأیید داخل Portal است؛ به‌جای آن با
+ *   startTransition مستقیم صدا زده می‌شود و نتیجه با toast نشان داده می‌شود.
  * - خطا داخل دیالوگ با FormError + toast نشان داده می‌شود و دیالوگ باز می‌ماند؛
  *   موفقیت دیالوگ را می‌بندد و toast موفقیت می‌دهد.
  */
@@ -42,7 +39,7 @@ export function ConfirmActionForm({
   pendingText = "در حال حذف…",
   successToast = "انجام شد",
 }: {
-  action: LegacyAction | StateAction;
+  action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
   confirmMessage: string;
   fields: Record<string, string>;
   children: ReactNode;
@@ -50,7 +47,7 @@ export function ConfirmActionForm({
   /** برای سازگاری با فراخوانی‌های قدیمی؛ در صفحات مهاجرت‌شده حذف شود */
   buttonClassName?: string;
   buttonVariant?: "destructive" | "outline" | "ghost" | "default" | "secondary" | "link";
-  buttonSize?: "xs" | "sm" | "default" | "lg" | "icon";
+  buttonSize?: "xs" | "sm" | "default" | "lg" | "icon" | "icon-xs" | "icon-sm";
   confirmLabel?: string;
   cancelLabel?: string;
   pendingText?: string;
@@ -67,14 +64,7 @@ export function ConfirmActionForm({
     }
     setError(null);
     startTransition(async () => {
-      let result: ActionState;
-      if (action.length >= 2) {
-        result = await (action as StateAction)(initialActionState, formData);
-      } else {
-        // اکشن‌های قدیمی redirect می‌کنند (پرش از اینجا) یا void برمی‌گردانند
-        await (action as LegacyAction)(formData);
-        result = { success: successToast };
-      }
+      const result = await action(initialActionState, formData);
       if (result.error) {
         setError(result.error);
         toast.error(result.error);

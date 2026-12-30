@@ -2,12 +2,11 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Wheat } from "lucide-react";
+import { Truck, Wheat } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { DebouncedSearchInput } from "@/components/ui/debounced-search";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 
@@ -70,7 +69,7 @@ export function InventoryList({
         </Link>
       </div>
       <div className="space-y-2 px-4 py-3 sm:px-5">
-        <div className="flex flex-wrap items-start gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <DebouncedSearchInput
             value={text}
             committed={query}
@@ -79,20 +78,18 @@ export function InventoryList({
             placeholder="جست‌وجوی نام ماده…"
             className="min-w-[220px] flex-1 pb-5"
           />
-          <div className="text-xs">
-            <Label htmlFor="inventory-category" className="mb-1 block">دسته‌بندی</Label>
-            <NativeSelect
-              id="inventory-category"
-              className="w-44"
-              value={category}
-              onChange={(event) => setCategory(event.target.value)}
-            >
-              <option value="all">همه دسته‌ها</option>
-              {categories.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </NativeSelect>
-          </div>
+          <NativeSelect
+            id="inventory-category"
+            className="w-44"
+            value={category}
+            onChange={(event) => setCategory(event.target.value)}
+            aria-label="دسته‌بندی"
+          >
+            <option value="all">همه دسته‌ها</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </NativeSelect>
         </div>
 
         {visible.length === 0 ? (
@@ -136,6 +133,15 @@ export function InventoryList({
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2.5">
+                    {r.isActive ? (
+                      <Link
+                        href={`/purchases?add=${r.id}`}
+                        title="ثبت خرید این ماده"
+                        className="inline-flex items-center gap-1 rounded-md border border-border px-1.5 py-1 text-[11px] font-medium text-primary transition-colors hover:bg-primary-soft"
+                      >
+                        <Truck aria-hidden className="h-3 w-3" /> خرید
+                      </Link>
+                    ) : null}
                     <span className={`text-sm font-semibold tabular-nums ${qtyTone}`}>
                       {formatNumber(r.qty, { fractionDigits: 3 })}
                       <span className="text-[11px] font-normal text-muted"> {UNIT_LABELS[r.unit] ?? r.unit}</span>

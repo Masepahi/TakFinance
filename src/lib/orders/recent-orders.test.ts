@@ -20,7 +20,7 @@ describe("صفحه «سفارش‌های اخیر» — کامپوننت سرو�
     expect(page).toContain("RECENT_LIMIT = 40");
     expect(page).toContain(".limit(RECENT_LIMIT)");
     expect(page).toContain("order_items(id, order_id, product_name, quantity, unit_price, line_total, note)");
-    expect(page).toContain("order_payments(order_id, method_id, amount)");
+    expect(page).toContain("order_payments(id, order_id, method_id, amount)");
     expect(page).not.toContain('db.from("order_items").select("id, order_id');
   });
 

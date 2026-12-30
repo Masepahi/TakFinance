@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useActionState } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { Minus, MoreHorizontal, Plus } from "lucide-react";
 import type { BadgeTone } from "@/components/ui/badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +20,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { FormError } from "@/components/ui/form-error";
 import { Input } from "@/components/ui/input";
 import { JalaliDateInput } from "@/components/ui/jalali-date-input";
@@ -36,17 +41,20 @@ import {
 } from "@/components/ui/alert-dialog";
 import { initialActionState, type ActionState } from "@/lib/action-state";
 import { useActionToast } from "@/lib/client/action-toast";
+import { toast } from "sonner";
 import { formatJalali, formatTehranTime } from "@/lib/date/jalali";
 import { tehranTodayKey } from "@/lib/date/range";
 import { formatNumber, formatToman } from "@/lib/format/numbers";
 import type { OrderMethod } from "./order-form";
 import {
+  addOrderItemAction,
   addPaymentAction,
   cancelOrderAction,
   deleteOrderAction,
   removeOrderItemAction,
   updateDiscountAction,
   updateOrderDateAction,
+  updateOrderPaymentAction,
 } from "./actions";
 
 const STATUS_LABEL: Record<string, { text: string; tone: BadgeTone }> = {
@@ -55,7 +63,7 @@ const STATUS_LABEL: Record<string, { text: string; tone: BadgeTone }> = {
   cancelled: { text: "لغو‌شده", tone: "danger" },
 };
 
-type OrderDialog = null | "payment" | "discount" | "cancel" | "date" | "delete";
+type OrderDialog = null | "payment" | "discount" | "cancel" | "date" | "delete" | "payment-edit";
 
 export interface OrderRowOrder {
   id: string;
@@ -75,22 +83,31 @@ export interface OrderRowOrder {
     lineTotal: number | null;
     note: string | null;
   }>;
-  payments: Array<{ methodId: string; amount: number }>;
+  payments: Array<{ id: string; methodId: string; amount: number }>;
+}
+
+export interface OrderProductOption {
+  id: string;
+  name: string;
+  price: number;
 }
 
 /**
- * کارت سفارش با جزئیات همیشه‌روشن (بجای ردیف بازشو):
- * اقلام، پرداخت‌ها، تخفیف و یادداشت بدون کلیک دیده می‌شوند؛ عملیات در
- * پانویس کارت (پرداخت/تخفیف به‌صورت Dialog و بقیه در منوی کشویی).
+ * کارت سفارش با جزئیات همیشه‌روشن:
+ * اقلام با دکمهٔ − قابل حذف‌اند (مدیر) و دکمهٔ + پیکر جست‌وجودار برای افزودن
+ * قلم باز می‌کند؛ روی هر پرداخت کلیک شود روش/مبلغش قابل ویرایش است (مدیر).
+ * عملیات کم‌استفاده در منوی کشویی سربرگ.
  */
 export function OrderRow({
   order,
   methods,
+  products = [],
   isAdmin,
   initialPaymentToken,
 }: {
   order: OrderRowOrder;
   methods: OrderMethod[];
+  products?: OrderProductOption[];
   isAdmin: boolean;
   /** توکن idempotency پرداخت — هر رندر سرور تازه می‌شود (سازگار با SSR) */
   initialPaymentToken: string;
@@ -106,9 +123,11 @@ export function OrderRow({
   const placeLabel = order.type === "dine_in" ? (order.tableNo ? `میز ${order.tableNo}` : "حضوری") : "بیرون‌بر";
 
   const [openDialog, setOpenDialog] = useState<OrderDialog>(null);
+  const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
   const closeDialog = () => setOpenDialog(null);
   const canCancel = order.status !== "cancelled" && (isAdmin || order.status === "open");
   const hasMenu = canCancel || isAdmin;
+  const editablePayments = isAdmin && order.status !== "cancelled";
 
   return (
     <Card as="div" className="text-sm">
@@ -132,7 +151,7 @@ export function OrderRow({
                   <MoreHorizontal aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
+              <DropdownMenuContent align="end" className="w-40">
                 {canCancel ? (
                   <DropdownMenuItem onSelect={() => setOpenDialog("cancel")}>
                     لغو سفارش
@@ -172,11 +191,12 @@ export function OrderRow({
                   <ConfirmActionForm
                     action={removeOrderItemAction}
                     buttonVariant="ghost"
-                    buttonSize="xs"
+                    buttonSize="icon-sm"
                     confirmMessage={`قلم «${it.productName}» × ${formatNumber(it.quantity)} از این سفارش حذف شود؟\n\nموجودی مواد آن به انبار برمی‌گردد و مبلغ سفارش کم می‌شود؛ اگر سفارش کامل پرداخت شده باشد، مازاد پرداختی به‌صورت خودکار از آخرین پرداخت‌ها کسر و در Audit ثبت می‌شود.`}
                     fields={{ orderId: order.id, itemId: it.id, reason: "حذف قلم از سفارش توسط مدیر" }}
                   >
-                    حذف قلم
+                    <Minus aria-hidden className="size-3.5" />
+                    <span className="sr-only">حذف قلم</span>
                   </ConfirmActionForm>
                 ) : null}
               </span>
@@ -184,14 +204,36 @@ export function OrderRow({
           ))}
         </ul>
 
+        {/* افزودن قلم با پیکر جست‌وجودار (فقط مدیر) */}
+        {isAdmin && order.status !== "cancelled" ? (
+          <AddItemPicker orderId={order.id} products={products} />
+        ) : null}
+
         {order.payments.length > 0 ? (
           <ul className="space-y-0.5 text-muted">
-            {order.payments.map((p, i) => (
-              <li key={`${p.methodId}-${i}`} className="flex items-center justify-between gap-2">
-                <span>پرداخت {methodName.get(p.methodId) ?? "روش"}</span>
-                <span className="tabular-nums">{formatNumber(p.amount)}</span>
-              </li>
-            ))}
+            {order.payments.map((p) => {
+              const editable = editablePayments;
+              return (
+                <li key={p.id}>
+                  <button
+                    type="button"
+                    disabled={!editable}
+                    onClick={() => {
+                      setEditingPaymentId(p.id);
+                      setOpenDialog("payment-edit");
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 rounded px-1.5 py-1 text-start ${editable ? "cursor-pointer hover:bg-muted hover:text-foreground" : "cursor-default"}`}
+                    aria-label={editable ? "ویرایش این پرداخت" : undefined}
+                  >
+                    <span>
+                      پرداخت {methodName.get(p.methodId) ?? "روش"}
+                      {editable ? <span className="text-[10px]"> · ویرایش</span> : null}
+                    </span>
+                    <span className="tabular-nums">{formatNumber(p.amount)}</span>
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         ) : null}
 
@@ -205,9 +247,10 @@ export function OrderRow({
         {order.note ? <p className="text-muted">یادداشت: {order.note}</p> : null}
       </div>
 
-      {/* پانویس: جمع نهایی + عملیات */}
+      {/* پانویس: مبلغ کل + عملیات */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 sm:px-5">
         <div className="flex flex-wrap items-baseline gap-3">
+          <span className="text-[11px] font-medium text-muted">مبلغ کل</span>
           <span className="text-base font-bold tabular-nums text-foreground">
             {formatToman(order.total)}
           </span>
@@ -241,7 +284,6 @@ export function OrderRow({
             </DialogDescription>
           </DialogHeader>
           <AddPaymentForm
-            embedded
             orderId={order.id}
             methods={methods}
             remaining={remaining}
@@ -250,6 +292,24 @@ export function OrderRow({
           />
         </DialogContent>
       </Dialog>
+
+      {/* دیالوگ ویرایش یک پرداخت (مدیر) */}
+      {editablePayments ? (
+        <Dialog open={openDialog === "payment-edit"} onOpenChange={(o) => !o && closeDialog()}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>ویرایش پرداخت — {placeLabel}</DialogTitle>
+              <DialogDescription>{placedLabel}</DialogDescription>
+            </DialogHeader>
+            <EditPaymentForm
+              orderId={order.id}
+              payment={order.payments.find((p) => p.id === editingPaymentId) ?? null}
+              methods={methods}
+              onSuccess={closeDialog}
+            />
+          </DialogContent>
+        </Dialog>
+      ) : null}
 
       {/* دیالوگ تخفیف (مدیر) */}
       {isAdmin ? (
@@ -260,7 +320,6 @@ export function OrderRow({
               <DialogDescription>{placedLabel}</DialogDescription>
             </DialogHeader>
             <DiscountForm
-              embedded
               orderId={order.id}
               discountAmount={order.discountAmount}
               onSuccess={closeDialog}
@@ -276,7 +335,7 @@ export function OrderRow({
             <DialogTitle>لغو سفارش — {placeLabel}</DialogTitle>
             <DialogDescription>{placedLabel} · موجودی مواد به‌صورت خودکار برمی‌گردد.</DialogDescription>
           </DialogHeader>
-          <CancelOrderForm embedded orderId={order.id} onSuccess={closeDialog} />
+          <CancelOrderForm orderId={order.id} onSuccess={closeDialog} />
         </DialogContent>
       </Dialog>
 
@@ -289,7 +348,6 @@ export function OrderRow({
               <DialogDescription>{placedLabel}</DialogDescription>
             </DialogHeader>
             <OrderDateForm
-              embedded
               orderId={order.id}
               placedAt={order.placedAt}
               onSuccess={closeDialog}
@@ -312,27 +370,112 @@ export function OrderRow({
   );
 }
 
+/** پیکر افزودن قلم: دکمهٔ + با پاپ‌اور جست‌وجوی محصول (فقط مدیر) */
+function AddItemPicker({
+  orderId,
+  products,
+}: {
+  orderId: string;
+  products: OrderProductOption[];
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [pending, startTransition] = useTransition();
+
+  const visible = useMemo(() => {
+    const q = query.trim();
+    return products.filter((p) => !q || p.name.includes(q));
+  }, [products, query]);
+
+  const pick = (productId: string) => {
+    const formData = new FormData();
+    formData.append("orderId", orderId);
+    formData.append("productId", productId);
+    formData.append("quantity", "1");
+    formData.append("reason", "افزودن قلم به سفارش توسط مدیر");
+    startTransition(async () => {
+      const result = await addOrderItemAction(initialActionState, formData);
+      if (result.error) {
+        toast.error(result.error);
+      } else {
+        toast.success(result.success ?? "قلم به سفارش اضافه شد.");
+        setOpen(false);
+        setQuery("");
+      }
+    });
+  };
+
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setQuery("");
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={pending}
+          aria-busy={pending}
+          aria-label="افزودن قلم"
+        >
+          <Plus aria-hidden className="size-3.5" /> افزودن قلم
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-72 p-0" align="end">
+        <div className="border-b border-border p-2">
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="جست‌وجوی محصول…"
+            aria-label="جست‌وجوی محصول"
+            autoFocus
+          />
+        </div>
+        <ul className="max-h-64 overflow-y-auto p-1">
+          {visible.length === 0 ? (
+            <li className="px-3 py-4 text-center text-xs text-muted">محصولی یافت نشد.</li>
+          ) : (
+            visible.map((p) => (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => pick(p.id)}
+                  className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-xs hover:bg-muted disabled:opacity-50"
+                >
+                  <span className="min-w-0 truncate">{p.name}</span>
+                  <span className="shrink-0 tabular-nums text-muted">{formatToman(p.price)}</span>
+                </button>
+              </li>
+            ))
+          )}
+        </ul>
+        {pending ? <p className="px-3 pb-2 text-[11px] text-muted">در حال افزودن…</p> : null}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** ثبت پرداخت برای سفارش باز — با توکن idempotency که پس از هر نتیجه نو می‌شود */
 function AddPaymentForm({
   orderId,
   methods,
   remaining,
   initialToken,
-  embedded = false,
   onSuccess,
 }: {
   orderId: string;
   methods: OrderMethod[];
   remaining: number;
   initialToken: string;
-  embedded?: boolean;
   onSuccess?: () => void;
 }) {
   const [state, formAction] = useActionState(addPaymentAction, initialActionState);
   useActionToast(state);
-  // مقدار اولیه توکن از سرور می‌آید (سازگار با SSR) و پس از هر نتیجهٔ اکشن
-  // تازه می‌شود تا پرداخت بعدیِ همان سفارش باز اشتباً با درخواست قبلی
-  // (idempotency) یکی گرفته نشود
   const clientToken = useMemo(
     () => (state === initialActionState ? initialToken : crypto.randomUUID()),
     [state, initialToken],
@@ -344,7 +487,7 @@ function AddPaymentForm({
   return (
     <form
       action={formAction}
-      className={embedded ? "flex flex-wrap items-end gap-2" : "flex flex-wrap items-end gap-2 rounded-lg border border-border bg-surface p-2"}
+      className="flex flex-wrap items-end gap-2"
     >
       <input type="hidden" name="orderId" value={orderId} />
       <input type="hidden" name="clientToken" value={clientToken} />
@@ -362,16 +505,57 @@ function AddPaymentForm({
   );
 }
 
+/** ویرایش روش/مبلغ یک پرداخت ثبت‌شده (فقط مدیر) */
+function EditPaymentForm({
+  orderId,
+  payment,
+  methods,
+  onSuccess,
+}: {
+  orderId: string;
+  payment: { id: string; methodId: string; amount: number } | null;
+  methods: OrderMethod[];
+  onSuccess?: () => void;
+}) {
+  const [state, formAction] = useActionState(updateOrderPaymentAction, initialActionState);
+  useActionToast(state);
+  useEffect(() => {
+    if (state.success) onSuccess?.();
+  }, [state, onSuccess]);
+
+  if (!payment) {
+    return <p className="text-xs text-muted">این پرداخت دیگر موجود نیست.</p>;
+  }
+
+  return (
+    <form
+      action={formAction}
+      className="flex flex-wrap items-end gap-2"
+    >
+      <input type="hidden" name="orderId" value={orderId} />
+      <input type="hidden" name="paymentId" value={payment.id} />
+      <label className="text-[11px]"><span className="mb-1 block">روش پرداخت</span>
+        <NativeSelect name="methodId" defaultValue={payment.methodId}>
+          {methods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+        </NativeSelect>
+      </label>
+      <label className="text-[11px]"><span className="mb-1 block">مبلغ</span>
+        <Input name="amount" dir="ltr" inputMode="decimal" defaultValue={payment.amount} />
+      </label>
+      <SubmitButton pendingText="در حال ذخیره…" size="sm">ذخیره پرداخت</SubmitButton>
+      <FormError message={state.error} className="w-full" />
+    </form>
+  );
+}
+
 /** ویرایش تخفیف سفارش (فقط مدیر) */
 function DiscountForm({
   orderId,
   discountAmount,
-  embedded = false,
   onSuccess,
 }: {
   orderId: string;
   discountAmount: number;
-  embedded?: boolean;
   onSuccess?: () => void;
 }) {
   const [state, formAction] = useActionState(updateDiscountAction, initialActionState);
@@ -381,10 +565,7 @@ function DiscountForm({
   }, [state, onSuccess]);
 
   return (
-    <form
-      action={formAction}
-      className={embedded ? "flex flex-wrap items-end gap-2" : "flex flex-wrap items-end gap-2 rounded-lg border border-border bg-surface p-2"}
-    >
+    <form action={formAction} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="orderId" value={orderId} />
       <label className="text-[11px]"><span className="mb-1 block">تخفیف جدید</span>
         <Input name="discountAmount" dir="ltr" inputMode="decimal" defaultValue={discountAmount} />
@@ -399,11 +580,9 @@ function DiscountForm({
 /** لغو سفارش با دلیل (برگشت خودکار موجودی) */
 function CancelOrderForm({
   orderId,
-  embedded = false,
   onSuccess,
 }: {
   orderId: string;
-  embedded?: boolean;
   onSuccess?: () => void;
 }) {
   const [state, formAction] = useActionState(cancelOrderAction, initialActionState);
@@ -413,10 +592,7 @@ function CancelOrderForm({
   }, [state, onSuccess]);
 
   return (
-    <form
-      action={formAction}
-      className={embedded ? "flex flex-wrap items-end gap-2" : "flex flex-wrap items-end gap-2 rounded-lg border border-danger/20 bg-danger-soft/40 p-2"}
-    >
+    <form action={formAction} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="orderId" value={orderId} />
       <label className="min-w-[180px] flex-1 text-[11px]"><span className="mb-1 block">دلیل لغو (برگشت خودکار موجودی)</span>
         <Input name="reason" required />
@@ -431,12 +607,10 @@ function CancelOrderForm({
 function OrderDateForm({
   orderId,
   placedAt,
-  embedded = false,
   onSuccess,
 }: {
   orderId: string;
   placedAt: string;
-  embedded?: boolean;
   onSuccess?: () => void;
 }) {
   const [state, formAction] = useActionState<ActionState, FormData>(updateOrderDateAction, initialActionState);
@@ -446,10 +620,7 @@ function OrderDateForm({
   }, [state, onSuccess]);
 
   return (
-    <form
-      action={formAction}
-      className={embedded ? "flex flex-wrap items-end gap-2" : "flex flex-wrap items-end gap-2"}
-    >
+    <form action={formAction} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="orderId" value={orderId} />
       <JalaliDateInput
         name="placedDate"
